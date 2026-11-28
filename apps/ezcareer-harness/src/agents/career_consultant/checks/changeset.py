@@ -49,12 +49,12 @@ def check_changeset(
         )
     for index, edit in enumerate(changeset.edits):
         try:
-            unchanged = apply_edits(document, changeset.edits[:index]) == apply_edits(
+            edited = apply_edits(document, changeset.edits[:index]) != apply_edits(
                 document, changeset.edits[: index + 1]
             )
         except ValueError:
-            unchanged = False
-        if unchanged:
+            edited = True
+        if not edited:
             errors.append(
                 CheckError(
                     rule="no_change",
