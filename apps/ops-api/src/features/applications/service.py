@@ -87,8 +87,8 @@ async def ordered_applications(
 ) -> list[ApplicationRead]:
     """Every application: those with an overdue step first, oldest overdue first,
     then soonest next step first, then newest first"""
-    applications = await repository.applications(user_id)
-    steps = await repository.steps(user_id, [a.id for a in applications])
+    applications = await repository.list_applications(user_id)
+    steps = await repository.list_steps(user_id, [a.id for a in applications])
     reads = [
         _to_read(
             a,
@@ -130,7 +130,7 @@ class ApplicationService:
 
     async def _owned(self, user_id: UUID, application_id: UUID) -> Application:
         """The user's application; NotFound when it is not theirs"""
-        row = await self._repository.owned(Application, user_id, application_id)
+        row = await self._repository.get_owned(Application, user_id, application_id)
         if row is None:
             raise NotFound("No such application")
         return row
@@ -140,7 +140,7 @@ class ApplicationService:
     ) -> ApplicationStep:
         """The user's step, of the application when one is given; NotFound when it is
         not one"""
-        step = await self._repository.owned(ApplicationStep, user_id, step_id)
+        step = await self._repository.get_owned(ApplicationStep, user_id, step_id)
         if step is None or application_id not in (None, step.application_id):
             raise NotFound("No such step")
         return step
@@ -174,7 +174,7 @@ class ApplicationService:
                     user_id, added.id, JobUpdate(status=JobStatus.SAVED)
                 )
         try:
-            row = await self._repository.add(
+            row = await self._repository.create(
                 Application(
                     user_id=user_id,
                     job_id=job.id,
@@ -205,7 +205,7 @@ class ApplicationService:
         return _to_read(
             row,
             job,
-            await self._repository.steps(user_id, [row.id]),
+            await self._repository.list_steps(user_id, [row.id]),
             await self._zone(user_id),
         )
 
@@ -224,7 +224,7 @@ class ApplicationService:
         """The user's steps that start from start until end, soonest first"""
         return [
             StepRead.model_validate(step, from_attributes=True)
-            for step in await self._repository.steps_between(user_id, start, end)
+            for step in await self._repository.list_steps_between(user_id, start, end)
         ]
 
     async def steps(self, user_id: UUID, application_id: UUID) -> list[StepRead]:
@@ -234,7 +234,7 @@ class ApplicationService:
         return [
             StepRead.model_validate(step, from_attributes=True)
             for step in sorted(
-                await self._repository.steps(user_id, [application_id]),
+                await self._repository.list_steps(user_id, [application_id]),
                 key=lambda s: _at(s, zone),
             )
         ]
@@ -244,7 +244,7 @@ class ApplicationService:
     ) -> StepRead:
         """Add a step to the application"""
         await self._owned(user_id, application_id)
-        row = await self._repository.add(
+        row = await self._repository.create(
             ApplicationStep(
                 user_id=user_id, application_id=application_id, **step.model_dump()
             )

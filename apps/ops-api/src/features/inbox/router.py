@@ -38,7 +38,7 @@ def get_inbox_service(
         calendar,
         profile,
         request.app.state.google,
-        request.app.state.runner,
+        request.app.state.workflow_runner,
         get_settings().google,
     )
 

@@ -1,3 +1,5 @@
+from itertools import chain
+
 from dependency_injector import containers, providers
 
 from src.adapters.job_sources import build_job_source
@@ -6,16 +8,22 @@ from src.adapters.storage import create_storage
 from src.clients.artifact import ArtifactClient
 from src.clients.ezcareer import EzcareerClient
 from src.clients.google import GoogleClient
-from src.core.agent_runner import AgentRunner, ToolExecutor
 from src.core.config import get_settings
-from src.core.stores import InMemoryRunStore, PostgresRunStore, UsageLedger
+from src.core.runners import (
+    AgentRunCoordinator,
+    AgentRunner,
+    RunRepository,
+    ToolExecutor,
+    UsageLedger,
+    WorkflowRunner,
+)
 from src.db.session import create_engine, create_session_factory
 from src.features.applications import application_tools
-from src.features.assistant import profile_tools
 from src.features.calendar import calendar_tools
 from src.features.documents import document_tools
 from src.features.inbox import inbox_tools
 from src.features.jobs import job_tools
+from src.features.profile import profile_tools
 
 
 class Container(containers.DeclarativeContainer):
@@ -45,17 +53,10 @@ class Container(containers.DeclarativeContainer):
         record_usage=ledger.provided.record,
     )
 
-    store = providers.Selector(
-        settings.provided.ezcareer.stores,
-        memory=providers.Singleton(
-            InMemoryRunStore, settings=settings.provided.ezcareer
-        ),
-        postgres=providers.Singleton(
-            PostgresRunStore,
-            session_factory=session_factory,
-            database=settings.provided.database,
-            settings=settings.provided.ezcareer,
-        ),
+    run_repository = providers.Singleton(
+        RunRepository,
+        session_factory=session_factory,
+        settings=settings.provided.ezcareer,
     )
 
     google = providers.Singleton(GoogleClient, settings=settings.provided.google)
@@ -74,33 +75,48 @@ class Container(containers.DeclarativeContainer):
 
     tools = providers.Singleton(
         ToolExecutor,
-        providers.List(
+        providers.Callable(
+            list,
             providers.Callable(
-                inbox_tools,
-                session_factory,
-                google,
-                settings.provided.google,
-            ),
-            providers.Callable(
-                document_tools, session_factory, settings.provided.documents
-            ),
-            providers.Callable(job_tools, session_factory, job_source, __self__),
-            providers.Callable(profile_tools, session_factory),
-            providers.Callable(application_tools, session_factory),
-            providers.Callable(
-                calendar_tools,
-                session_factory,
-                google,
-                settings.provided.google,
+                chain,
+                providers.Callable(
+                    inbox_tools,
+                    session_factory,
+                    google,
+                    settings.provided.google,
+                ),
+                providers.Callable(
+                    document_tools, session_factory, settings.provided.documents
+                ),
+                providers.Callable(job_tools, session_factory, job_source, __self__),
+                providers.Callable(profile_tools, session_factory),
+                providers.Callable(application_tools, session_factory),
+                providers.Callable(
+                    calendar_tools,
+                    session_factory,
+                    google,
+                    settings.provided.google,
+                ),
             ),
         ),
-        factory=session_factory,
+        sessions=session_factory,
     )
 
-    runner = providers.Singleton(
+    workflow_runner = providers.Singleton(
+        WorkflowRunner, ezcareer=ezcareer, tools=tools
+    )
+
+    run_coordinator = providers.Singleton(
+        AgentRunCoordinator,
+        repository=run_repository,
+        settings=settings.provided.ezcareer,
+    )
+
+    agent_runner = providers.Singleton(
         AgentRunner,
         ezcareer=ezcareer,
         tools=tools,
-        store=store,
+        repository=run_repository,
+        coordinator=run_coordinator,
         settings=settings.provided.ezcareer,
     )

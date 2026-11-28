@@ -57,12 +57,14 @@ class ImportService:
         """The user's imports from the source, or every source, the latest first"""
         return [
             _read(row, row.file)
-            for row in await self._repository.imports(user_id, source)
+            for row in await self._repository.list_imports(user_id, source)
         ]
 
     async def active(self, user_id: UUID) -> list[ImportRead]:
         """The user's queued and processing imports, the oldest first"""
-        return [_read(row, row.file) for row in await self._repository.active(user_id)]
+        return [
+            _read(row, row.file) for row in await self._repository.list_active(user_id)
+        ]
 
     async def upload(
         self,
@@ -95,25 +97,27 @@ class ImportService:
             )
         digest = sha256(content).hexdigest()
         await self._storage.put_private(f"{user_id}/{digest}", content, media_type)
-        file = await self._repository.file(
+        file = await self._repository.create_or_update_file(
             user_id, digest, media_type, len(content), filename[:255]
         )
         if source is ImportSource.DATA:
-            last = await self._repository.latest(user_id, file.id, source)
+            last = await self._repository.get_latest(user_id, file.id, source)
             if last is not None and last.status is ImportStatus.DONE:
                 return _read(last, file)
         try:
-            row = await self._repository.queue(user_id, file.id, source)
+            row = await self._repository.create_queued_import(user_id, file.id, source)
         except IntegrityError:
             try:
-                row = await self._repository.queue(user_id, file.id, source)
+                row = await self._repository.create_queued_import(
+                    user_id, file.id, source
+                )
             except IntegrityError as error:
                 raise Conflict("Another résumé is being imported; try again") from error
         return _read(row, file)
 
     async def delete(self, user_id: UUID, import_id: UUID) -> None:
         """Abandon an import still queued or processing; Conflict for a finished one"""
-        row = await self._repository.owned(Import, user_id, import_id)
+        row = await self._repository.get_owned(Import, user_id, import_id)
         if row is None:
             raise NotFound("No such import")
         if row.status not in ACTIVE:

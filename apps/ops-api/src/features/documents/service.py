@@ -76,7 +76,7 @@ async def load_document(
     repository: DocumentRepository, user_id: UUID, document_id: UUID
 ) -> Document:
     """The user's document, or NotFound"""
-    document = await repository.owned(Document, user_id, document_id)
+    document = await repository.get_owned(Document, user_id, document_id)
     if document is None:
         raise NotFound("No such document")
     return document
@@ -89,7 +89,7 @@ async def propose(
     the one still pending; it must be pending and its edits fit the current draft"""
     if changeset.status is not ChangesetStatus.PENDING:
         raise InvalidInput("A new changeset must be pending")
-    pending = _waiting(await repository.changesets([document.id]))
+    pending = _waiting(await repository.list_changesets([document.id]))
     edits = [*(pending.edits if pending else []), *changeset.edits]
     try:
         apply_edits(document.body, edits)
@@ -100,7 +100,7 @@ async def propose(
         pending.reason = changeset.reason
         await repository.flush()
         return pending
-    return await repository.add(
+    return await repository.create(
         DocumentChangeset(
             user_id=document.user_id,
             document_id=document.id,
@@ -128,7 +128,9 @@ class DocumentService:
 
     async def _make_room(self, user_id: UUID, kind: DocumentKind) -> None:
         """Conflict when the user already keeps the most documents of this kind"""
-        kept = sum(d.kind is kind for d in await self._repository.documents(user_id))
+        kept = sum(
+            d.kind is kind for d in await self._repository.list_documents(user_id)
+        )
         if kept >= self._limits.max_per_kind:
             raise Conflict(
                 f"You already keep {kept} {kind.value.replace('_', ' ')} documents."
@@ -137,8 +139,8 @@ class DocumentService:
 
     async def documents(self, user_id: UUID) -> list[DocumentSummary]:
         """Every résumé, CV and cover letter, with its count of edits to review"""
-        documents = await self._repository.documents(user_id)
-        changesets = await self._repository.changesets([d.id for d in documents])
+        documents = await self._repository.list_documents(user_id)
+        changesets = await self._repository.list_changesets([d.id for d in documents])
         return [
             _summary(d, _pending([c for c in changesets if c.document_id == d.id]))
             for d in documents
@@ -158,7 +160,7 @@ class DocumentService:
         """Store a new document and keep its first draft as version 1; Conflict when
         the user keeps the most of its kind already"""
         await self._make_room(user_id, create.body.kind)
-        document = await self._repository.add(
+        document = await self._repository.create(
             Document(
                 user_id=user_id,
                 kind=create.body.kind,
@@ -175,7 +177,7 @@ class DocumentService:
         """Store a document an import made and keep its draft as version 1; Conflict
         when the user keeps the most of its kind already"""
         await self._make_room(user_id, body.kind)
-        document = await self._repository.add(
+        document = await self._repository.create(
             Document(user_id=user_id, kind=body.kind, title=title, body=body)
         )
         await self._keep(document, "Imported")
@@ -204,7 +206,7 @@ class DocumentService:
     async def set_master(self, user_id: UUID, document_id: UUID) -> DocumentRead:
         """Make a document the master of its kind, in place of any other"""
         document = await load_document(self._repository, user_id, document_id)
-        await self._repository.clear_master(user_id, document.kind)
+        await self._repository.update_unset_master(user_id, document.kind)
         document.master = True
         return await self._read(document)
 
@@ -233,7 +235,7 @@ class DocumentService:
         document = await load_document(self._repository, user_id, document_id)
         return [
             VersionRead.model_validate(version, from_attributes=True)
-            for version in await self._repository.versions(document.id)
+            for version in await self._repository.list_versions(document.id)
         ]
 
     async def keep_version(
@@ -250,7 +252,7 @@ class DocumentService:
         """Keep the current draft as a version, then put a kept version back as the
         draft"""
         document = await load_document(self._repository, user_id, document_id)
-        version = await self._repository.version(document.id, version_id)
+        version = await self._repository.get_version(document.id, version_id)
         if version is None:
             raise NotFound("No such version")
         await self._keep(document, f"Before restoring version {version.number}")
@@ -262,7 +264,7 @@ class DocumentService:
         document = await load_document(self._repository, user_id, document_id)
         return [
             ChangesetRead.model_validate(row, from_attributes=True)
-            for row in await self._repository.changesets([document.id])
+            for row in await self._repository.list_changesets([document.id])
         ]
 
     async def propose(
@@ -283,7 +285,7 @@ class DocumentService:
         """Take one edit out of a pending changeset, closing it as rejected when none
         is left; Conflict when the edits left no longer fit the draft"""
         document = await load_document(self._repository, user_id, document_id)
-        row = await self._repository.changeset(document.id, changeset_id)
+        row = await self._repository.get_changeset(document.id, changeset_id)
         if row is None or not 0 <= index < len(row.edits):
             raise NotFound("No such edit")
         if row.status is not ChangesetStatus.PENDING:
@@ -312,7 +314,7 @@ class DocumentService:
         """Accept a changeset, applying every edit to the draft and keeping a version,
         or reject it; Conflict once it is answered or when its edits no longer fit"""
         document = await load_document(self._repository, user_id, document_id)
-        row = await self._repository.changeset(document.id, changeset_id)
+        row = await self._repository.get_changeset(document.id, changeset_id)
         if row is None:
             raise NotFound("No such changeset")
         if row.status is decision.status:
@@ -337,7 +339,7 @@ class DocumentService:
     ) -> Document | None:
         """The job's copy of the master of this kind, made the first time; None
         without a master, Conflict when the user keeps the most of this kind"""
-        documents = await self._repository.documents(user_id)
+        documents = await self._repository.list_documents(user_id)
         document = next(
             (d for d in documents if d.job_id == job_id and d.kind is kind), None
         )
@@ -348,7 +350,7 @@ class DocumentService:
             return None
         await self._make_room(user_id, kind)
         try:
-            document = await self._repository.add(
+            document = await self._repository.create(
                 Document(
                     user_id=user_id,
                     kind=kind,
@@ -368,9 +370,9 @@ class DocumentService:
     ) -> bool:
         """Reset a job's copy to master once per version_id, rejecting its pending
         changeset and keeping its draft as that version; whether one was pending"""
-        if await self._repository.version(copy.id, version_id):
+        if await self._repository.get_version(copy.id, version_id):
             return False
-        pending = _waiting(await self._repository.changesets([copy.id]))
+        pending = _waiting(await self._repository.list_changesets([copy.id]))
         if pending:
             await self.decide(
                 user_id,
@@ -399,13 +401,13 @@ class DocumentService:
         source = await load_document(self._repository, user_id, document_id)
         root = source.copied_from if source.job_id else source.id
         if (
-            (copy := await self._repository.owned(Document, user_id, copy_id))
+            (copy := await self._repository.get_owned(Document, user_id, copy_id))
             and copy.copied_from == root
             and copy.job_id == job_id
         ):
             return copy, False
         if source.job_id == job_id:
-            if not start_over or await self._repository.version(source.id, copy_id):
+            if not start_over or await self._repository.get_version(source.id, copy_id):
                 return source, False
             if source.copied_from is None:
                 raise Conflict(
@@ -421,7 +423,7 @@ class DocumentService:
         copy = next(
             (
                 d
-                for d in await self._repository.documents(user_id)
+                for d in await self._repository.list_documents(user_id)
                 if d.job_id == job_id and d.kind is source.kind
             ),
             None,
@@ -432,7 +434,7 @@ class DocumentService:
             return copy, False
         await self._make_room(user_id, source.kind)
         try:
-            copy = await self._repository.add(
+            copy = await self._repository.create(
                 Document(
                     id=copy_id,
                     user_id=user_id,
@@ -454,14 +456,14 @@ class DocumentService:
     async def _read(self, document: Document) -> DocumentRead:
         """The document as the API returns it, flushed so updated_at is current"""
         await self._repository.flush()
-        changesets = await self._repository.changesets([document.id])
+        changesets = await self._repository.list_changesets([document.id])
         pending = _waiting(changesets)
         return DocumentRead(
             **_summary(document, _pending(changesets)).model_dump(),
             body=document.body,
             lines=[
                 LineRead(id=line.id, text=line.text)
-                for line in await self._repository.lines(document)
+                for line in await self._repository.list_lines(document)
             ],
             pending_body=_applied(document.body, pending.changeset.edits)
             if pending
@@ -472,12 +474,12 @@ class DocumentService:
         self, document: Document, label: str, version_id: UUID | None = None
     ) -> DocumentVersion:
         """Copy the current draft into the next version, under version_id if given"""
-        return await self._repository.add(
+        return await self._repository.create(
             DocumentVersion(
                 id=version_id,
                 user_id=document.user_id,
                 document_id=document.id,
-                number=await self._repository.last_version_number(document.id) + 1,
+                number=await self._repository.get_last_version_number(document.id) + 1,
                 label=label,
                 body=document.body,
             )

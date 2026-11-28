@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
+from pydantic import ValidationError
 from sqlalchemy import ColumnElement, and_, exists, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
@@ -104,10 +105,9 @@ async def process_job_run(
             metadata = await settings_service(session, container).run_metadata(
                 row.user_id
             )
-        reply = await container.runner().run(
+        output = await container.workflow_runner().run_workflow(
             row.user_id,
             "find-jobs",
-            FindJobsOutput,
             data=FindJobsInput(
                 profile_facts=profile.profile_facts,
                 preferences=profile.preferences,
@@ -115,6 +115,12 @@ async def process_job_run(
             ),
             metadata=metadata,
         )
+        try:
+            reply = FindJobsOutput.model_validate(output)
+        except ValidationError as error:
+            raise ServiceUnavailable(
+                "ezcareer-harness did not answer find-jobs; try again later"
+            ) from error
         async with factory() as session, session.begin():
             done = await complete(session, JOB_RUNS, run_id, claim_token)
             if done is None:

@@ -1,7 +1,14 @@
+from src.clients.ezcareer.a2a import Message
 from src.clients.ezcareer.client import EzcareerClient
 from src.clients.ezcareer.exceptions import AgentRunFailed, HarnessUnreachable
+from src.clients.ezcareer.messages import (
+    hitl_message,
+    new_message,
+    tool_results_message,
+)
 from src.clients.ezcareer.schemas import (
     Answer,
+    ApprovalRequired,
     Cancelled,
     Completed,
     Decision,
@@ -18,26 +25,25 @@ from src.clients.ezcareer.schemas import (
     Reconnecting,
     RecordUsage,
     Replied,
-    ReviewRequired,
-    Run,
     RunEvent,
     RunMetadata,
-    Started,
     Step,
     StepUpdate,
     SummaryUpdate,
+    TaskStarted,
     ThreadSummary,
     ToolRequest,
     ToolsRequested,
     Usage,
     Widget,
 )
-from src.clients.ezcareer.task_status import TaskState
+from src.clients.ezcareer.task_events import TaskStatus
 from src.clients.ezcareer.types import ModelFamily
 
 __all__ = [
     "AgentRunFailed",
     "Answer",
+    "ApprovalRequired",
     "Cancelled",
     "Completed",
     "Decision",
@@ -48,6 +54,7 @@ __all__ = [
     "FamilyModels",
     "HarnessUnreachable",
     "InputRequired",
+    "Message",
     "MessageMetadata",
     "ModelCatalog",
     "ModelChoice",
@@ -57,18 +64,19 @@ __all__ = [
     "Reconnecting",
     "RecordUsage",
     "Replied",
-    "ReviewRequired",
-    "Run",
     "RunEvent",
     "RunMetadata",
-    "Started",
     "Step",
     "StepUpdate",
     "SummaryUpdate",
-    "TaskState",
+    "TaskStarted",
+    "TaskStatus",
     "ThreadSummary",
     "ToolRequest",
     "ToolsRequested",
     "Usage",
     "Widget",
+    "hitl_message",
+    "new_message",
+    "tool_results_message",
 ]

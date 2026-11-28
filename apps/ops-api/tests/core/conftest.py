@@ -1,9 +1,9 @@
 import os
 from collections.abc import AsyncIterator
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
-from pydantic import SecretStr
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -13,11 +13,12 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from src.core.auth.models import User
-from src.core.config import DatabaseSettings, EzcareerSettings
-from src.core.stores import PostgresRunStore
+from src.core.config import EzcareerSettings
+from src.core.runners import RunRepository
 from src.db import models  # noqa: F401
 from src.db.base import Base
 from src.db.session import create_session_factory
+from tests.conftest import sqlite_engine
 
 DATABASE_URL = os.environ.get("OPS_API_TEST_DATABASE_URL", "")
 
@@ -27,13 +28,9 @@ needs_postgres = [
 ]
 
 
-def postgres_store(engine: AsyncEngine, settings: EzcareerSettings) -> PostgresRunStore:
-    """A Postgres store with a listener of its own, like one more ops-api process"""
-    return PostgresRunStore(
-        create_session_factory(engine),
-        DatabaseSettings(url=SecretStr(DATABASE_URL)),
-        settings,
-    )
+def postgres_runs(engine: AsyncEngine, settings: EzcareerSettings) -> RunRepository:
+    """A run repository of its own, like one more ops-api process"""
+    return RunRepository(create_session_factory(engine), settings)
 
 
 @pytest.fixture
@@ -57,9 +54,10 @@ async def postgres_user(engine: AsyncEngine) -> AsyncIterator[UUID]:
 
 
 @pytest.fixture
-async def factory() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
-    """Sessions on a fresh in-memory SQLite database with every table"""
-    engine = create_async_engine("sqlite+aiosqlite://")
+async def factory(tmp_path: Path) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
+    """Sessions on a fresh SQLite database file with every table, each session on a
+    connection of its own"""
+    engine = sqlite_engine(f"{tmp_path}/ops.db")
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
     yield create_session_factory(engine)

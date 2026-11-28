@@ -1,10 +1,11 @@
 from functools import partial
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.clients.google import GoogleClient
-from src.core.agent_runner import Tool, Tools
 from src.core.config import GoogleSettings
+from src.core.runners import ReadTool, Tool
 from src.features.calendar.tools.events import EventsRequest, events
 
 
@@ -12,9 +13,9 @@ def calendar_tools(
     factory: async_sessionmaker[AsyncSession],
     client: GoogleClient,
     config: GoogleSettings,
-) -> Tools:
+) -> list[Tool[Any]]:
     """The calendar's tools"""
-    return {"events": Tool(EventsRequest, partial(events, factory, client, config))}
+    return [ReadTool("events", EventsRequest, partial(events, factory, client, config))]
 
 
 __all__ = ["calendar_tools"]

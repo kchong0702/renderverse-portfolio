@@ -4,8 +4,8 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.agent_runner import ToolError
 from src.core.exceptions import InvalidInput, NotFound
+from src.core.runners import ToolError
 from src.features.documents.repository import DocumentRepository
 from src.features.documents.schemas import ChangesetStored, ProposeChangesetRequest
 from src.features.documents.service import load_document, propose

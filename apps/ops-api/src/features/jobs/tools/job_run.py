@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.agent_runner import ToolError
+from src.core.runners import ToolError
 from src.features.jobs.enums import RunTrigger
 from src.features.jobs.repository import JobRepository
 from src.features.jobs.schemas import JobRunCreate, JobRunQueued
@@ -23,7 +23,7 @@ async def job_run(
     """Queue the agent run a paused run asks for on the session; ToolError while an
     agent run is queued"""
     try:
-        queued = await JobRepository(session).queue_run(
+        queued = await JobRepository(session).create_queued_run(
             user_id, RunTrigger.AGENT, request.search, request.run_after
         )
     except IntegrityError:

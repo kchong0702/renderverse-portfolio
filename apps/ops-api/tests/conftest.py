@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator, Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlsplit
 
 import httpx2
@@ -14,7 +14,7 @@ import pytest
 from dependency_injector import providers
 from fastapi import FastAPI
 from pydantic import JsonValue
-from sqlalchemy import delete, text
+from sqlalchemy import delete, event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.pool import NullPool
 from starlette.requests import Request
@@ -39,7 +39,6 @@ def pytest_configure(config: pytest.Config) -> None:
     """Pin the settings tests rely on before any app module reads them"""
     os.environ["OPS_API_AUTH__ENABLED"] = "false"
     os.environ["OPS_API_EZCAREER__URL"] = "http://harness.test/ezcareer"
-    os.environ["OPS_API_EZCAREER__STORES"] = "memory"
     os.environ["OPS_API_EZCAREER__RECONNECT_SECONDS"] = "0.2"
     os.environ["OPS_API_EZCAREER__RECONNECT_INITIAL_WAIT_SECONDS"] = "0.01"
     os.environ["OPS_API_EZCAREER__RECONNECT_MAX_WAIT_SECONDS"] = "0.02"
@@ -263,7 +262,7 @@ async def thread_of(
     document"""
     return (
         await client.get(
-            f"{PREFIX}/agent/sessions/{agent}",
+            f"{PREFIX}/assistant/sessions/{agent}",
             params={"document_id": document_id} if document_id else None,
         )
     ).json()["thread_id"]
@@ -281,7 +280,7 @@ async def ask(
     on the harness's outcomes; the response streaming the turn"""
     harness.outcomes = list(outcomes)
     return await client.post(
-        f"{PREFIX}/agent/threads/{await thread_of(client, agent, document_id)}"
+        f"{PREFIX}/assistant/threads/{await thread_of(client, agent, document_id)}"
         "/messages",
         json={"text": text},
     )
@@ -604,6 +603,21 @@ async def connect_google(client: httpx2.AsyncClient, next_path: str = "/settings
     )
 
 
+def sqlite_engine(path: str) -> AsyncEngine:
+    """An engine on the SQLite file at path, with do-nothing stand-ins for the
+    Postgres functions the run repository calls"""
+    engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def add_postgres_functions(connection: Any, record: object) -> None:
+        """Define hashtext, pg_advisory_xact_lock and pg_notify on the connection"""
+        connection.create_function("hashtext", 1, hash)
+        connection.create_function("pg_advisory_xact_lock", 1, lambda key: None)
+        connection.create_function("pg_notify", 2, lambda channel, payload: None)
+
+    return engine
+
+
 async def _app(
     harness: FakeHarness,
     artifact: FakeArtifact,
@@ -620,15 +634,13 @@ async def _app(
     from src.clients.ezcareer import EzcareerClient
     from src.clients.google import GoogleClient
     from src.core.config import reload_settings
-    from src.core.stores import UsageLedger
+    from src.core.runners import UsageLedger
     from src.db.base import Base
     from src.db.session import create_session_factory
 
     settings = reload_settings()
     directory = TemporaryDirectory()
-    engine = engine or create_async_engine(
-        f"sqlite+aiosqlite:///{directory.name}/ops.db"
-    )
+    engine = engine or sqlite_engine(f"{directory.name}/ops.db")
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
 
@@ -660,7 +672,8 @@ async def _app(
     )
 
     yield create_app(container)
-    await container.runner().aclose()
+    await container.run_coordinator().aclose()
+    await container.run_repository().aclose()
     await engine.dispose()
     directory.cleanup()
 

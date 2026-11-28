@@ -11,11 +11,13 @@ from src.features.connections.models import Connection
 
 
 class ConnectionRepository(Repository):
-    async def get(self, user_id: UUID, provider: Provider) -> Connection | None:
+    async def get_connection(
+        self, user_id: UUID, provider: Provider
+    ) -> Connection | None:
         """The user's connection to the provider, if any"""
         return await self._session.get(Connection, (user_id, provider))
 
-    async def record_quota(
+    async def update_quota(
         self,
         user_id: UUID,
         provider: Provider,

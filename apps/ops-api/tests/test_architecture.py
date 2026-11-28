@@ -4,12 +4,13 @@ from pathlib import Path
 SRC = Path(__file__).parent.parent / "src"
 
 _HARNESS_CALLERS = {
-    "src/core/agent_runner.py",
+    "src/core/runners",
+    "src/features/assistant/service.py",
     "src/clients/ezcareer",
     "src/app/container.py",
 }
-"""Where EzcareerClient may be named: the runner, its own package and the container
-that builds it"""
+"""The modules that may import EzcareerClient: the runners, the assistant's stop and
+summary calls, its own package and the container; settings reaches it via app.state"""
 
 
 def _imports(path: Path) -> set[str]:
@@ -94,7 +95,7 @@ def test_clients_implement_no_adapter_interface():
     assert offenders == set(), f"adapters in src/clients: {sorted(offenders)}"
 
 
-def test_only_the_agent_runner_talks_to_the_harness():
+def test_only_the_listed_modules_import_the_harness_client():
     offenders = [
         str(path.relative_to(SRC.parent))
         for path in SRC.rglob("*.py")

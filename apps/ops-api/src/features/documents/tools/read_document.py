@@ -4,8 +4,8 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from src.core.agent_runner import ToolError
 from src.core.exceptions import NotFound
+from src.core.runners import ToolError
 from src.db.session import session_scope
 from src.features.documents.repository import DocumentRepository
 from src.features.documents.schemas import DocumentContent, ReadDocumentRequest
@@ -28,7 +28,7 @@ async def read_document(
         result = DocumentContent(
             title=document.title,
             document=document.body,
-            pdf_lines=await repository.lines(document),
+            pdf_lines=await repository.list_lines(document),
             job_id=document.job_id,
         )
     return result

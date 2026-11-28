@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 from datetime import timedelta
+from typing import NamedTuple
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,7 +22,7 @@ from src.core.exceptions import (
     Unauthorized,
 )
 from src.db.base import as_utc, utcnow
-from src.features.conversations.repository import ConversationRepository
+from src.features.assistant.repository import AssistantRepository
 
 _RENEW_AFTER = timedelta(hours=1)
 
@@ -37,6 +38,14 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+class CurrentSession(NamedTuple):
+    user: User
+    """The signed-in, enabled caller"""
+
+    timezone: str
+    """The IANA time zone the caller's browser signed in from"""
+
+
 class AuthService:
     def __init__(self, session: AsyncSession, settings: AuthSettings):
         """Hold the session to commit on, a repository on it, and the auth settings"""
@@ -47,11 +56,11 @@ class AuthService:
     async def dev_user(self) -> User:
         """Who every request acts as while auth is disabled, always an admin"""
         email = normalise_email(self.settings.dev_email)
-        user = await self._repository.user_by_email(email)
+        user = await self._repository.get_user_by_email(email)
         if user is None:
-            user = await self._repository.add(User(email=email))
+            user = await self._repository.create(User(email=email))
         user.role = Role.ADMIN
-        await ConversationRepository(self._session).open_sessions(user.id)
+        await AssistantRepository(self._session).create_sessions(user.id)
         return user
 
     async def sign_in_with_password(
@@ -61,9 +70,11 @@ class AuthService:
         email's and the client address's limits"""
         email = normalise_email(email)
         await self._count_attempt(email, address)
-        user = await self._repository.user_by_email(email)
+        user = await self._repository.get_user_by_email(email)
         identity = (
-            await self._repository.user_identity(user.id, PASSWORD) if user else None
+            await self._repository.get_user_identity(user.id, PASSWORD)
+            if user
+            else None
         )
         matches, new_hash = verify_password(
             password, identity.secret_hash if identity else None
@@ -77,7 +88,7 @@ class AuthService:
             raise Unauthorized("Wrong email or password")
         if new_hash:
             identity.secret_hash = new_hash
-        await self._repository.clear_sign_in_attempts(AttemptScope.EMAIL, email)
+        await self._repository.delete_sign_in_attempts(AttemptScope.EMAIL, email)
         return user
 
     async def sign_in_with_identity(
@@ -85,16 +96,16 @@ class AuthService:
     ) -> User:
         """The user a provider's account is linked to, or the first of its emails'
         seeded users with no sign-in method yet, who it is then linked to"""
-        linked = await self._repository.identity(provider, identity.subject)
+        linked = await self._repository.get_identity(provider, identity.subject)
         user = (
-            await self._repository.user(linked.user_id)
+            await self._repository.get_user(linked.user_id)
             if linked
-            else await self._repository.first_unclaimed_user(identity.emails)
+            else await self._repository.get_first_unclaimed_user(identity.emails)
         )
         if user is None or user.disabled_at is not None:
             raise Forbidden("This account is not allowed to sign in")
         if linked is None:
-            await self._repository.add(
+            await self._repository.create(
                 AuthIdentity(
                     user_id=user.id,
                     provider=provider,
@@ -106,22 +117,22 @@ class AuthService:
 
     async def identities(self, user: User) -> list[AuthIdentity]:
         """Every way the user signs in"""
-        return await self._repository.identities(user.id)
+        return await self._repository.list_identities(user.id)
 
     async def link_identity(
         self, user: User, provider: str, identity: OAuthIdentity
     ) -> None:
         """Add a provider's account as one more way the user signs in"""
-        linked = await self._repository.identity(provider, identity.subject)
+        linked = await self._repository.get_identity(provider, identity.subject)
         if linked is not None and linked.user_id == user.id:
             return
         if linked is not None:
             raise Conflict(f"This {provider} account is linked to someone else")
-        if await self._repository.user_identity(user.id, provider):
+        if await self._repository.get_user_identity(user.id, provider):
             raise Conflict(f"You already have a {provider} account linked")
         if not identity.emails:
             raise InvalidInput(f"This {provider} account has no verified email")
-        await self._repository.add(
+        await self._repository.create(
             AuthIdentity(
                 user_id=user.id,
                 provider=provider,
@@ -132,7 +143,7 @@ class AuthService:
 
     async def unlink(self, user: User, provider: str) -> None:
         """Remove one way the user signs in, never the last one"""
-        identities = await self._repository.identities(user.id, lock=True)
+        identities = await self._repository.list_identities(user.id, lock=True)
         identity = next((i for i in identities if i.provider == provider), None)
         if identity is None:
             raise NotFound(f"No {provider} sign-in is linked")
@@ -148,7 +159,7 @@ class AuthService:
         now = utcnow()
         await self._repository.delete_expired_sessions(user.id, now)
         token = secrets.token_urlsafe(32)
-        await self._repository.add(
+        await self._repository.create(
             AuthSession(
                 user_id=user.id,
                 token_hash=_hash_token(token),
@@ -159,30 +170,23 @@ class AuthService:
                 expires_at=now + self._idle_timeout,
             )
         )
-        await ConversationRepository(self._session).open_sessions(user.id)
+        await AssistantRepository(self._session).create_sessions(user.id)
         return token
 
-    async def session_timezone(self, token: str) -> str:
-        """The IANA time zone the session's browser signed in from; Unauthorized when
-        the session is unknown or expired"""
-        session = await self._repository.live_session(_hash_token(token), utcnow())
-        if session is None:
-            raise Unauthorized("Sign in to continue")
-        return session.timezone
-
-    async def resolve_session(self, token: str) -> User | None:
-        """The session's user, or None when it is unknown, expired or disabled"""
+    async def resolve_session(self, token: str) -> CurrentSession | None:
+        """The session's user and time zone, or None when it is unknown, expired or
+        disabled"""
         now = utcnow()
-        session = await self._repository.live_session(_hash_token(token), now)
+        session = await self._repository.get_live_session(_hash_token(token), now)
         if session is None:
             return None
-        user = await self._repository.user(session.user_id)
+        user = await self._repository.get_user(session.user_id)
         if user is None or user.disabled_at is not None:
             return None
         if now - as_utc(session.last_seen_at) > _RENEW_AFTER:
             session.last_seen_at = now
             session.expires_at = now + self._idle_timeout
-        return user
+        return CurrentSession(user=user, timezone=session.timezone)
 
     async def end_session(self, token: str) -> None:
         await self._repository.delete_session(_hash_token(token))
@@ -190,7 +194,7 @@ class AuthService:
     async def set_password(self, email: str, password: str) -> User:
         """Set or replace the password of a seeded, enabled user"""
         email = normalise_email(email)
-        user = await self._repository.user_by_email(email)
+        user = await self._repository.get_user_by_email(email)
         if user is None:
             raise InvalidInput(f"{email} is not a user")
         if user.disabled_at is not None:
@@ -199,9 +203,9 @@ class AuthService:
             raise InvalidInput(
                 f"A password needs at least {MIN_PASSWORD_LENGTH} characters"
             )
-        identity = await self._repository.user_identity(user.id, PASSWORD)
+        identity = await self._repository.get_user_identity(user.id, PASSWORD)
         if identity is None:
-            await self._repository.add(
+            await self._repository.create(
                 AuthIdentity(
                     user_id=user.id,
                     provider=PASSWORD,
@@ -211,7 +215,7 @@ class AuthService:
             )
         else:
             identity.secret_hash = hash_password(password)
-        await self._repository.clear_sign_in_attempts(AttemptScope.EMAIL, email)
+        await self._repository.delete_sign_in_attempts(AttemptScope.EMAIL, email)
         return user
 
     async def _count_attempt(self, email: str, address: str) -> None:
@@ -234,4 +238,4 @@ class AuthService:
         return timedelta(days=self.settings.session_idle_days)
 
 
-__all__ = ["AuthService", "normalise_email"]
+__all__ = ["AuthService", "CurrentSession", "normalise_email"]

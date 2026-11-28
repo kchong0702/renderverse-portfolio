@@ -9,10 +9,10 @@ from src.features.settings.models import UserSettings
 
 
 class SettingsRepository(Repository):
-    async def get(self, user_id: UUID) -> UserSettings | None:
+    async def get_user_settings(self, user_id: UUID) -> UserSettings | None:
         return await self._session.get(UserSettings, user_id)
 
-    async def create(self, user_id: UUID) -> UserSettings:
+    async def get_or_create_user_settings(self, user_id: UUID) -> UserSettings:
         """Insert the defaults unless the user has a row, and return the user's row"""
         dialect = self._session.get_bind().dialect.name
         insert = postgresql.insert if dialect == "postgresql" else sqlite.insert

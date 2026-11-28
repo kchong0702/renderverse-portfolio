@@ -20,7 +20,7 @@ def test_every_feature_and_agent_run_table_is_audited():
     missing = [
         mapper.class_.__tablename__
         for mapper in Base.registry.mappers
-        if mapper.class_.__module__.startswith(("src.features.", "src.core.stores."))
+        if mapper.class_.__module__.startswith(("src.features.", "src.core.runners."))
         and not issubclass(mapper.class_, AuditMixin)
     ]
 

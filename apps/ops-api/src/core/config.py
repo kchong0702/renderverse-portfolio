@@ -339,10 +339,6 @@ class EzcareerSettings(BaseModel):
     sweep_seconds: float = Field(default=15, gt=0)
     """How often a process looks for runs whose process went quiet"""
 
-    stores: Literal["memory", "postgres"] = "memory"
-    """Where agent runs are kept: memory serves one ops-api process, postgres
-    lets any process replay and follow them"""
-
     prices: list[ModelPrice] = []
     """Each model's list prices over time, which cost each model call"""
 

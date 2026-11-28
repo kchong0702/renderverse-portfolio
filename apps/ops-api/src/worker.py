@@ -147,10 +147,8 @@ async def main() -> None:
     try:
         await asyncio.gather(run(container, stop), tick(container, stop))
     finally:
-        await container.runner().aclose()
         await container.artifact().aclose()
         await container.ezcareer().aclose()
-        await container.store().aclose()
         await container.google().aclose()
         await container.job_source().aclose()
         await container.engine().dispose()

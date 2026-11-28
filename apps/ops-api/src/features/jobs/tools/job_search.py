@@ -7,8 +7,8 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.adapters.job_sources import JobPosting, JobQuery, JobSource
-from src.core.agent_runner import ToolError
 from src.core.exceptions import Conflict, ServiceException
+from src.core.runners import ToolError
 from src.features.connections import ConnectionService, api_key_connections
 from src.features.jobs.schemas import JobSearchAnswer
 from src.features.preferences import PreferencesRead, PreferencesService, WorkMode

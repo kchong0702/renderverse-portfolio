@@ -12,7 +12,7 @@ from src.features.imports import Import, SourceLine
 
 
 class DocumentRepository(Repository):
-    async def documents(self, user_id: UUID) -> Sequence[Document]:
+    async def list_documents(self, user_id: UUID) -> Sequence[Document]:
         """The user's documents, masters first, then the latest changed"""
         return (
             await self._session.scalars(
@@ -22,7 +22,7 @@ class DocumentRepository(Repository):
             )
         ).all()
 
-    async def clear_master(self, user_id: UUID, kind: DocumentKind) -> None:
+    async def update_unset_master(self, user_id: UUID, kind: DocumentKind) -> None:
         """Unmark the user's master document of this kind, if there is one"""
         await self._session.execute(
             update(Document)
@@ -31,7 +31,7 @@ class DocumentRepository(Repository):
             .execution_options(synchronize_session="fetch")
         )
 
-    async def versions(self, document_id: UUID) -> Sequence[DocumentVersion]:
+    async def list_versions(self, document_id: UUID) -> Sequence[DocumentVersion]:
         """A document's versions, the latest first"""
         return (
             await self._session.scalars(
@@ -41,14 +41,14 @@ class DocumentRepository(Repository):
             )
         ).all()
 
-    async def version(
+    async def get_version(
         self, document_id: UUID, version_id: UUID
     ) -> DocumentVersion | None:
         """One of the document's versions, or None when it is another's"""
         version = await self._session.get(DocumentVersion, version_id)
         return version if version and version.document_id == document_id else None
 
-    async def last_version_number(self, document_id: UUID) -> int:
+    async def get_last_version_number(self, document_id: UUID) -> int:
         """The highest version number of a document; 0 before its first"""
         return (
             await self._session.scalar(
@@ -58,7 +58,7 @@ class DocumentRepository(Repository):
             )
         ) or 0
 
-    async def changesets(
+    async def list_changesets(
         self, document_ids: Sequence[UUID]
     ) -> Sequence[DocumentChangeset]:
         """The changesets for these documents, the latest first"""
@@ -70,14 +70,14 @@ class DocumentRepository(Repository):
             )
         ).all()
 
-    async def changeset(
+    async def get_changeset(
         self, document_id: UUID, changeset_id: UUID
     ) -> DocumentChangeset | None:
         """One of the document's changesets, or None when it is another's"""
         changeset = await self._session.get(DocumentChangeset, changeset_id)
         return changeset if changeset and changeset.document_id == document_id else None
 
-    async def lines(self, document: Document) -> list[SourceLine]:
+    async def list_lines(self, document: Document) -> list[SourceLine]:
         """The lines of the import that made the document or of the one it was copied
         from; none for one not imported or a job's copy whose source was deleted"""
         if document.copied_from is not None:

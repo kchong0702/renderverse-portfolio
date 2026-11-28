@@ -7,9 +7,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.clients.google import GoogleClient
-from src.core.agent_runner import ToolError
 from src.core.config import GoogleSettings, get_settings
 from src.core.exceptions import ServiceException
+from src.core.runners import ToolError
 from src.features.calendar import token_free_slots
 from src.features.calendar.schemas import FreeSlots
 from src.features.google import GoogleService

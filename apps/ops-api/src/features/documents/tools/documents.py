@@ -36,7 +36,7 @@ async def documents(
     async for session in session_scope(factory):
         found = [
             d
-            for d in await DocumentRepository(session).documents(user_id)
+            for d in await DocumentRepository(session).list_documents(user_id)
             if request.kind is None or d.kind is request.kind
         ]
         if request.name:

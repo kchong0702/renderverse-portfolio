@@ -13,7 +13,7 @@ class Repository:
         """Run every query on the session the service holds"""
         self._session = session
 
-    async def add[T: Base](self, row: T) -> T:
+    async def create[T: Base](self, row: T) -> T:
         """Insert a row and flush it so its defaults are filled in"""
         self._session.add(row)
         await self._session.flush()
@@ -24,7 +24,7 @@ class Repository:
         await self._session.delete(row)
         await self._session.flush()
 
-    async def owned[T: UserScopedMixin](
+    async def get_owned[T: UserScopedMixin](
         self, model: type[T], user_id: UUID, row_id: UUID
     ) -> T | None:
         """The row with this id, or None when it is missing or not the user's"""

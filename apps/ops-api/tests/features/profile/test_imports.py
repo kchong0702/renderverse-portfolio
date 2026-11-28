@@ -608,6 +608,21 @@ async def test_a_reply_ops_cannot_store_fails_the_import(app, client, harness):
     assert (await client.get(f"{PROFILE}/entries")).json() == []
 
 
+async def test_a_text_reply_queues_the_import_again(app, client, harness):
+    queued = await _import(
+        app,
+        client,
+        harness,
+        a2a_task("COMPLETED", artifact_parts=[{"text": "No profile here"}]),
+        _export(Positions=POSITIONS),
+    )
+
+    assert (queued["status"], queued["error"]) == (
+        "queued",
+        "ezcareer-harness did not answer import-profile; try again later",
+    )
+
+
 async def test_a_failed_import_adds_nothing(app, client, harness):
     reason = "The file has no text to read"
 

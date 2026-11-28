@@ -2,7 +2,7 @@
 
 Revision ID: 538216513e60
 Revises:
-Create Date: 2026-11-25 23:01:51.844756
+Create Date: 2026-11-29 01:59:32.076221
 
 """
 
@@ -125,6 +125,13 @@ def upgrade() -> None:
         sa.Column("id", sa.String(length=32), nullable=False),
         sa.Column("thread_id", sa.String(length=200), nullable=False),
         sa.Column("agent", sa.String(length=100), nullable=False),
+        sa.Column(
+            "run_metadata",
+            sa.JSON().with_variant(
+                postgresql.JSONB(astext_type=sa.Text()), "postgresql"
+            ),
+            nullable=True,
+        ),
         sa.Column("task_id", sa.String(length=100), nullable=True),
         sa.Column("status", sa.String(), nullable=False),
         sa.Column("owner", sa.Text(), nullable=True),
@@ -174,7 +181,6 @@ def upgrade() -> None:
     op.create_table(
         "agent_sessions",
         sa.Column("agent", sa.String(), nullable=False),
-        sa.Column("active_thread_id", sa.Uuid(), nullable=True),
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("user_id", sa.Uuid(), nullable=False),
         sa.Column(
@@ -196,20 +202,8 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.CheckConstraint(
-            "(agent = 'career-director') = (active_thread_id IS NOT NULL)",
-            name=op.f("ck_agent_sessions_active_thread"),
-        ),
-        sa.CheckConstraint(
             "agent in ('career-director', 'career-consultant')",
             name=op.f("ck_agent_sessions_agent"),
-        ),
-        sa.ForeignKeyConstraint(
-            ["active_thread_id"],
-            ["agent_threads.id"],
-            name=op.f("fk_agent_sessions_active_thread_id_agent_threads"),
-            initially="DEFERRED",
-            deferrable=True,
-            use_alter=True,
         ),
         sa.ForeignKeyConstraint(
             ["user_id"],
@@ -1171,17 +1165,9 @@ def upgrade() -> None:
         "agent_threads",
         ["session_id", "document_id"],
         unique=True,
+        postgresql_nulls_not_distinct=True,
         postgresql_where=sa.text("cleared_at IS NULL"),
         sqlite_where=sa.text("cleared_at IS NULL"),
-    )
-    op.create_foreign_key(
-        op.f("fk_agent_sessions_active_thread_id_agent_threads"),
-        "agent_sessions",
-        "agent_threads",
-        ["active_thread_id"],
-        ["id"],
-        deferrable=True,
-        initially="DEFERRED",
     )
     op.create_table(
         "document_changesets",
@@ -1818,14 +1804,10 @@ def downgrade() -> None:
         op.f("ix_document_changesets_document_id"), table_name="document_changesets"
     )
     op.drop_table("document_changesets")
-    op.drop_constraint(
-        op.f("fk_agent_sessions_active_thread_id_agent_threads"),
-        "agent_sessions",
-        type_="foreignkey",
-    )
     op.drop_index(
         "uq_agent_threads_document",
         table_name="agent_threads",
+        postgresql_nulls_not_distinct=True,
         postgresql_where=sa.text("cleared_at IS NULL"),
         sqlite_where=sa.text("cleared_at IS NULL"),
     )

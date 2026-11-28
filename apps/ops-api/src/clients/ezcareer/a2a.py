@@ -116,7 +116,7 @@ class HistoryMessage(StatusMessage):
     """The message's id, the same in every response that returns it"""
 
 
-class TaskStatus(BaseModel):
+class A2ATaskStatus(BaseModel):
     state: Literal[
         "TASK_STATE_SUBMITTED",
         "TASK_STATE_WORKING",
@@ -155,7 +155,7 @@ class Task(BaseModel):
     context_id: str = ""
     """The context the task runs in, which names its user"""
 
-    status: TaskStatus
+    status: A2ATaskStatus
     """Where the task stands"""
 
     artifacts: list[Artifact] = []
@@ -191,7 +191,7 @@ class StatusUpdate(BaseModel):
     task_id: str
     """The task the update is about"""
 
-    status: TaskStatus
+    status: A2ATaskStatus
     """Where the task stands now; a working status may carry a step"""
 
 
@@ -300,6 +300,7 @@ class SendMessageError(BaseModel):
 
 
 __all__ = [
+    "A2ATaskStatus",
     "Artifact",
     "DataPart",
     "ListTasksParams",
@@ -317,7 +318,6 @@ __all__ = [
     "Task",
     "TaskIdParams",
     "TaskRequest",
-    "TaskStatus",
     "TaskSuccess",
     "TextPart",
     "UsageData",

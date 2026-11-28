@@ -26,7 +26,7 @@ def new_message(
     )
 
 
-def answer_message(context_id: str, task_id: str, answer: BaseModel) -> Message:
+def hitl_message(context_id: str, task_id: str, answer: BaseModel) -> Message:
     """A message answering a paused task's widget or review"""
     return Message(
         message_id=uuid4().hex,
@@ -52,4 +52,4 @@ def tool_results_message(
     )
 
 
-__all__ = ["answer_message", "new_message", "tool_results_message"]
+__all__ = ["hitl_message", "new_message", "tool_results_message"]

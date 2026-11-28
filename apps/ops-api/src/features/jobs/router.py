@@ -5,10 +5,11 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.auth import CurrentUserDep
-from src.core.auth.dependencies import current_timezone
+from src.core.auth.dependencies import current_session
+from src.core.auth.service import CurrentSession
 from src.core.exceptions import InvalidInput
 from src.db.session import SessionDep
-from src.features.conversations.router import conversation_service
+from src.features.assistant.router import assistant_service
 from src.features.documents import document_service
 from src.features.jobs.enums import RunTrigger
 from src.features.jobs.schemas import (
@@ -40,8 +41,8 @@ def job_service(session: AsyncSession, container: "Container") -> JobService:
         ProfileService(session),
         settings_service(session, container),
         document_service(session, container),
-        conversation_service(session, container),
-        container.runner(),
+        assistant_service(session, container),
+        container.workflow_runner(),
     )
 
 
@@ -135,10 +136,9 @@ async def analyse_job(
 @router.post("/{job_id}/tailor")
 async def tailor_documents(
     job_id: UUID,
-    user: CurrentUserDep,
-    timezone: Annotated[str, Depends(current_timezone)],
+    session: Annotated[CurrentSession, Depends(current_session)],
     service: JobServiceDep,
 ) -> TailorRead:
     """Tailor the master résumé and cover letter to the job: each is copied once
     and career-consultant's changeset waits for review in Documents"""
-    return await service.tailor(user.id, job_id, timezone)
+    return await service.tailor(session.user.id, job_id, session.timezone)

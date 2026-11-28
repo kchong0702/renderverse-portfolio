@@ -77,23 +77,31 @@ async def _read(
     """What the harness reads from the file: a résumé's draft, lines and look, or a
     profile export's profile"""
     settings = container.settings()
-    runner = container.runner()
+    runner = container.workflow_runner()
     if file.media_type not in settings.profile.export_types:
-        return await runner.run(
+        output = await runner.run_workflow(
             user_id,
             "import-resume",
-            ImportResumeOutput,
             data=ImportResumeInput(file=content),
             metadata=metadata,
         )
+        try:
+            return ImportResumeOutput.model_validate(output)
+        except ValidationError as error:
+            raise ServiceUnavailable(
+                "ezcareer-harness did not answer import-resume; try again later"
+            ) from error
     read = read_export(content, settings.profile.max_unzipped_bytes)
-    reply = await runner.run(
+    reply = await runner.run_workflow(
         user_id,
         "import-profile",
-        dict,
         data=ImportProfileInput(files=read.files),
         metadata=metadata,
     )
+    if not isinstance(reply, dict):
+        raise ServiceUnavailable(
+            "ezcareer-harness did not answer import-profile; try again later"
+        )
     try:
         imported = ImportedProfile.model_validate(reply)
     except ValidationError as error:

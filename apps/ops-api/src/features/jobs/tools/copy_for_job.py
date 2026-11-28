@@ -5,8 +5,8 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.agent_runner import ToolError
 from src.core.exceptions import Conflict, NotFound
+from src.core.runners import ToolError
 from src.features.documents import document_service
 from src.features.documents.repository import DocumentRepository
 from src.features.jobs.router import job_service
@@ -40,7 +40,7 @@ async def copy_for_job(
         title=copy.title,
         document_id=copy.id,
         document=copy.body,
-        pdf_lines=await DocumentRepository(session).lines(copy),
+        pdf_lines=await DocumentRepository(session).list_lines(copy),
         job_id=copy.job_id,
         job=TargetJob(
             title=job.title,

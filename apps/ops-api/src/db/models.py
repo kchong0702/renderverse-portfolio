@@ -1,13 +1,13 @@
 from src.core.auth.models import AuthIdentity, AuthSession, SignInAttempts, User
-from src.core.stores import AgentEvent, AgentModelCall, AgentRun, AgentToolResult
+from src.core.runners import AgentEvent, AgentModelCall, AgentRun, AgentToolResult
 from src.features.applications.models import Application, ApplicationStep
-from src.features.connections.models import Connection
-from src.features.conversations.models import (
+from src.features.assistant.models import (
     AgentSession,
     AgentThread,
     ThreadMessage,
     ThreadMessageChangeset,
 )
+from src.features.connections.models import Connection
 from src.features.documents.models import (
     Document,
     DocumentChangeset,

@@ -1,6 +1,6 @@
+import asyncio
 import secrets
-from contextlib import asynccontextmanager
-from functools import partial
+from contextlib import asynccontextmanager, suppress
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI
@@ -15,7 +15,7 @@ from src.core.auth.csrf import CSRFMiddleware
 from src.core.config import Settings, get_settings
 from src.core.exceptions import ServiceException
 from src.core.logging import configure_logging
-from src.features.conversations.router import recovered_turn
+from src.features.assistant.service import AssistantTurns
 
 
 def _origin(url: str) -> str:
@@ -60,13 +60,22 @@ def create_app(container: Container | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        await container.runner().recover(partial(recovered_turn, container))
+        await container.run_repository().listen()
+        coordinator = container.run_coordinator()
+        take_over_turn = AssistantTurns(
+            container.session_factory(), container.agent_runner()
+        ).take_over_turn
+        await coordinator.sweep(take_over_turn)
+        coordinating = asyncio.create_task(coordinator.run(take_over_turn))
         yield
-        await container.runner().aclose()
+        coordinating.cancel()
+        with suppress(asyncio.CancelledError):
+            await coordinating
+        await coordinator.aclose()
         await container.artifact().aclose()
         await container.engine().dispose()
         await container.ezcareer().aclose()
-        await container.store().aclose()
+        await container.run_repository().aclose()
         await container.google().aclose()
         await container.job_source().aclose()
 
@@ -85,7 +94,8 @@ def create_app(container: Container | None = None) -> FastAPI:
     app.state.artifact = container.artifact()
     app.state.session_factory = container.session_factory()
     app.state.oauth_providers = container.oauth_providers()
-    app.state.runner = container.runner()
+    app.state.workflow_runner = container.workflow_runner()
+    app.state.ezcareer = container.ezcareer()
     app.state.google = container.google()
     app.state.storage = container.storage()
 

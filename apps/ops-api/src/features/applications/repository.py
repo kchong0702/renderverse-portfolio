@@ -11,7 +11,7 @@ from src.features.applications.models import Application, ApplicationStep
 
 
 class ApplicationRepository(Repository):
-    async def applications(self, user_id: UUID) -> Sequence[Application]:
+    async def list_applications(self, user_id: UUID) -> Sequence[Application]:
         """The user's applications with their jobs, newest first"""
         return (
             await self._session.scalars(
@@ -21,7 +21,7 @@ class ApplicationRepository(Repository):
             )
         ).all()
 
-    async def steps(
+    async def list_steps(
         self, user_id: UUID, application_ids: list[UUID]
     ) -> Sequence[ApplicationStep]:
         """The user's steps of these applications"""
@@ -34,7 +34,7 @@ class ApplicationRepository(Repository):
             )
         ).all()
 
-    async def steps_between(
+    async def list_steps_between(
         self, user_id: UUID, start: datetime, end: datetime
     ) -> Sequence[ApplicationStep]:
         """The user's steps that start from start until end, soonest first"""
@@ -50,7 +50,7 @@ class ApplicationRepository(Repository):
             )
         ).all()
 
-    async def thread_steps(
+    async def list_thread_steps(
         self, user_id: UUID, email_thread_ids: list[UUID]
     ) -> Sequence[ApplicationStep]:
         """The user's steps that triage found in these email threads"""
@@ -63,7 +63,7 @@ class ApplicationRepository(Repository):
             )
         ).all()
 
-    async def link_thread_steps(
+    async def update_thread_steps(
         self, email_thread_id: UUID, application_id: UUID
     ) -> None:
         """Put the steps found in the email thread on the application"""

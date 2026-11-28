@@ -12,6 +12,7 @@ from hashlib import sha256
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.clients.ezcareer import AgentRunFailed, RunMetadata
@@ -22,7 +23,6 @@ from src.clients.google import (
     GmailThread,
     GoogleClient,
 )
-from src.core.agent_runner import AgentRunner
 from src.core.config import GoogleSettings
 from src.core.exceptions import (
     AlreadyExists,
@@ -31,6 +31,7 @@ from src.core.exceptions import (
     ServiceUnavailable,
 )
 from src.core.logging import get_logger
+from src.core.runners import WorkflowRunner
 from src.db.base import as_utc, utcnow
 from src.features.applications.enums import NextStepFormat, StepKind, StepStatus
 from src.features.applications.models import Application, ApplicationStep
@@ -125,7 +126,7 @@ class InboxService:
         calendar: CalendarService,
         profile: ProfileService,
         client: GoogleClient,
-        runner: AgentRunner,
+        runner: WorkflowRunner,
         config: GoogleSettings,
     ):
         """Read and send Gmail with the user's token, triage and draft through the agent
@@ -153,17 +154,20 @@ class InboxService:
         next sync tries again"""
         try:
             thread = await self._client.thread(token, thread_id)
-            return await self._runner.run(
-                user_id,
-                "triage-email",
-                TriageEmailOutput,
-                data=TriageEmailInput(
-                    thread=thread_content(thread), applications=applications
-                ),
-                metadata=metadata,
+            return TriageEmailOutput.model_validate(
+                await self._runner.run_workflow(
+                    user_id,
+                    "triage-email",
+                    data=TriageEmailInput(
+                        thread=thread_content(thread), applications=applications
+                    ),
+                    metadata=metadata,
+                )
             )
         except (NotFound, ServiceUnavailable) as error:
             logger.warning("triage_skipped", thread_id=thread_id, reason=error.message)
+        except ValidationError as error:
+            logger.warning("triage_skipped", thread_id=thread_id, reason=str(error))
         except AgentRunFailed as error:
             logger.warning("triage_failed", thread_id=thread_id, reason=error.message)
         return None
@@ -184,7 +188,9 @@ class InboxService:
         )
         kept = [
             s
-            for s in await self._applications.thread_steps(thread.user_id, [thread.id])
+            for s in await self._applications.list_thread_steps(
+                thread.user_id, [thread.id]
+            )
             if s.kind is kind
         ]
         if any(_emailed(s) == _emailed(step) for s in kept):
@@ -203,7 +209,7 @@ class InboxService:
             None,
         )
         if current is None:
-            await self._applications.add(step)
+            await self._applications.create(step)
             return
         for field, value in found.items():
             setattr(current, field, value)
@@ -229,7 +235,7 @@ class InboxService:
                 company=application.job.company,
                 role=application.job.title,
             )
-            for application in await self._applications.applications(user_id)
+            for application in await self._applications.list_applications(user_id)
         ]
         metadata = await self._settings.run_metadata(user_id)
         await self._session.commit()
@@ -245,7 +251,7 @@ class InboxService:
             application_id = next(
                 (a.id for a in applications if a.id == result.application_id), None
             )
-            thread = await self._repository.save(
+            thread = await self._repository.create_or_update_thread(
                 user_id,
                 message.thread_id,
                 last_message_id=message.id,
@@ -254,7 +260,7 @@ class InboxService:
             )
             threads[message.thread_id] = thread
             if application_id is not None:
-                await self._applications.link_thread_steps(thread.id, application_id)
+                await self._applications.update_thread_steps(thread.id, application_id)
             if interview := result.interview:
                 start = interview.start.astimezone(UTC)
                 await self._keep_step(
@@ -297,7 +303,7 @@ class InboxService:
             if not await self._applications.claim_event(step, event_id):
                 continue
             application = (
-                await self._applications.owned(
+                await self._applications.get_owned(
                     Application, user_id, step.application_id
                 )
                 if step.application_id
@@ -331,7 +337,7 @@ class InboxService:
             newest.setdefault(message.thread_id, message)
         threads = {
             t.thread_id: t
-            for t in await self._repository.threads(user_id, list(newest))
+            for t in await self._repository.list_threads(user_id, list(newest))
         }
         changed = [
             m
@@ -341,7 +347,7 @@ class InboxService:
         ]
         if changed:
             await self._sync(user_id, token, changed, threads)
-        steps = await self._applications.thread_steps(
+        steps = await self._applications.list_thread_steps(
             user_id, [t.id for t in threads.values()]
         )
         if (await self._settings.get(user_id)).automation.add_interview_invites:
@@ -358,10 +364,11 @@ class InboxService:
         token = await self._google.access_token(user_id)
         message = await self._client.message(token, message_id)
         thread = next(
-            iter(await self._repository.threads(user_id, [message.thread_id])), None
+            iter(await self._repository.list_threads(user_id, [message.thread_id])),
+            None,
         )
         steps = (
-            await self._applications.thread_steps(user_id, [thread.id])
+            await self._applications.list_thread_steps(user_id, [thread.id])
             if thread
             else []
         )
@@ -389,10 +396,9 @@ class InboxService:
         facts = (await self._profile.agent_profile(user_id)).profile_facts
         metadata = await self._settings.run_metadata(user_id)
         await self._session.commit()
-        reply = await self._runner.run(
+        output = await self._runner.run_workflow(
             user_id,
             "draft-reply",
-            DraftReplyOutput,
             data=DraftReplyInput(
                 thread=thread_content(thread) if thread else None,
                 application=DraftApplication(
@@ -409,6 +415,12 @@ class InboxService:
             ),
             metadata=metadata,
         )
+        try:
+            reply = DraftReplyOutput.model_validate(output)
+        except ValidationError as error:
+            raise ServiceUnavailable(
+                "ezcareer-harness did not answer draft-reply; try again later"
+            ) from error
         return reply.model_copy(
             update={"slots": [s for s in reply.slots if s in offered]}
         )
@@ -417,9 +429,13 @@ class InboxService:
         """A reply to the thread with the free slots it offers; nothing is sent"""
         token = await self._google.access_token(user_id)
         thread = await self._client.thread(token, thread_id)
-        stored = next(iter(await self._repository.threads(user_id, [thread_id])), None)
+        stored = next(
+            iter(await self._repository.list_threads(user_id, [thread_id])), None
+        )
         application = (
-            await self._applications.owned(Application, user_id, stored.application_id)
+            await self._applications.get_owned(
+                Application, user_id, stored.application_id
+            )
             if stored and stored.application_id
             else None
         )
@@ -429,7 +445,7 @@ class InboxService:
         self, user_id: UUID, application_id: UUID
     ) -> FollowUpDraft:
         """A follow-up for an application with no reply; nothing is sent"""
-        application = await self._applications.owned(
+        application = await self._applications.get_owned(
             Application, user_id, application_id
         )
         if application is None:

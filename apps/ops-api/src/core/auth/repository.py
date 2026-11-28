@@ -12,20 +12,20 @@ from src.db.repository import Repository
 
 
 class AuthRepository(Repository):
-    async def user(self, user_id: UUID) -> User | None:
+    async def get_user(self, user_id: UUID) -> User | None:
         return await self._session.get(User, user_id)
 
-    async def user_by_email(self, email: str) -> User | None:
+    async def get_user_by_email(self, email: str) -> User | None:
         return await self._session.scalar(select(User).where(User.email == email))
 
-    async def identity(self, provider: str, subject: str) -> AuthIdentity | None:
+    async def get_identity(self, provider: str, subject: str) -> AuthIdentity | None:
         return await self._session.scalar(
             select(AuthIdentity).where(
                 AuthIdentity.provider == provider, AuthIdentity.subject == subject
             )
         )
 
-    async def identities(
+    async def list_identities(
         self, user_id: UUID, *, lock: bool = False
     ) -> list[AuthIdentity]:
         """Every way the user signs in, locked until the transaction ends when asked"""
@@ -36,7 +36,9 @@ class AuthRepository(Repository):
             )
         )
 
-    async def user_identity(self, user_id: UUID, provider: str) -> AuthIdentity | None:
+    async def get_user_identity(
+        self, user_id: UUID, provider: str
+    ) -> AuthIdentity | None:
         """The user's identity with this provider, if they have one"""
         return await self._session.scalar(
             select(AuthIdentity).where(
@@ -44,7 +46,7 @@ class AuthRepository(Repository):
             )
         )
 
-    async def first_unclaimed_user(self, emails: list[str]) -> User | None:
+    async def get_first_unclaimed_user(self, emails: list[str]) -> User | None:
         """The user of the earliest of the emails who has no identity yet"""
         if not emails:
             return None
@@ -60,7 +62,9 @@ class AuthRepository(Repository):
             .limit(1)
         )
 
-    async def live_session(self, token_hash: str, now: datetime) -> AuthSession | None:
+    async def get_live_session(
+        self, token_hash: str, now: datetime
+    ) -> AuthSession | None:
         return await self._session.scalar(
             select(AuthSession).where(
                 AuthSession.token_hash == token_hash, AuthSession.expires_at > now
@@ -105,7 +109,7 @@ class AuthRepository(Repository):
             or 0
         )
 
-    async def clear_sign_in_attempts(self, scope: AttemptScope, value: str) -> None:
+    async def delete_sign_in_attempts(self, scope: AttemptScope, value: str) -> None:
         """Forget the attempts counted for the email or address"""
         await self._session.execute(
             delete(SignInAttempts).where(

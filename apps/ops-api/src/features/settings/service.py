@@ -168,12 +168,12 @@ class SettingsService:
 
     async def timezone(self, user_id: UUID) -> str | None:
         """The user's IANA time zone; None until they choose one"""
-        settings = await self._repository.get(user_id)
+        settings = await self._repository.get_user_settings(user_id)
         return settings.timezone if settings else None
 
     async def run_metadata(self, user_id: UUID) -> RunMetadata | None:
         """The user's chosen model for a harness run; None when they chose none"""
-        settings = await self._repository.get(user_id)
+        settings = await self._repository.get_user_settings(user_id)
         model = (
             ModelChoice(family=settings.ai_family, model=settings.ai_model)
             if settings is not None
@@ -186,9 +186,9 @@ class SettingsService:
         return RunMetadata(model=model)
 
     async def _load(self, user_id: UUID) -> UserSettings:
-        return await self._repository.get(user_id) or await self._repository.create(
+        return await self._repository.get_user_settings(
             user_id
-        )
+        ) or await self._repository.get_or_create_user_settings(user_id)
 
 
 __all__ = ["SettingsService"]

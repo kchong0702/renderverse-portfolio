@@ -89,12 +89,12 @@ class Decisions(BaseModel):
     """One decision per tool call the paused task asked about, in its order"""
 
 
-class Completed[R](BaseModel):
+class Completed(BaseModel):
     status: Literal["completed"] = "completed"
     """The run finished"""
 
-    reply: R
-    """The executable's reply: an agent's text, or a workflow's output"""
+    reply: str
+    """The agent's final response"""
 
 
 class InputRequired(BaseModel):
@@ -116,8 +116,8 @@ class Action(BaseModel):
     """The arguments the model gave it, not yet checked"""
 
 
-class ReviewRequired(BaseModel):
-    status: Literal["review_required"] = "review_required"
+class ApprovalRequired(BaseModel):
+    status: Literal["approval_required"] = "approval_required"
     """The run paused before tool calls the user must approve"""
 
     task_id: str
@@ -146,10 +146,6 @@ class Failed(BaseModel):
     """Where the user adds what the run lacked; None when nothing would help"""
 
 
-type Run[R] = Completed[R] | InputRequired | Failed
-"""How a run of a harness executable ended"""
-
-
 class ToolRequest(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -174,7 +170,7 @@ class ToolsRequested(BaseModel):
     """Each tool to execute, under the interrupt id its result goes back under"""
 
 
-class Started(BaseModel):
+class TaskStarted(BaseModel):
     status: Literal["started"] = "started"
     """The run started"""
 
@@ -328,15 +324,15 @@ type RecordUsage = Callable[[UUID, str, str, Usage], Awaitable[None]]
 """Keeps a user's model call, given the thread and A2A task it ran in"""
 
 
-type RunEvent[R] = (
-    Started
+type RunEvent = (
+    TaskStarted
     | Thinking
     | Text
     | StepUpdate
     | Published
-    | Completed[R]
+    | Completed
     | InputRequired
-    | ReviewRequired
+    | ApprovalRequired
     | Replied
     | Reconnecting
     | Reconnected
@@ -349,6 +345,7 @@ type RunEvent[R] = (
 __all__ = [
     "Action",
     "Answer",
+    "ApprovalRequired",
     "Cancelled",
     "Completed",
     "Decision",
@@ -366,14 +363,12 @@ __all__ = [
     "Reconnecting",
     "RecordUsage",
     "Replied",
-    "ReviewRequired",
-    "Run",
     "RunEvent",
     "RunMetadata",
-    "Started",
     "Step",
     "StepUpdate",
     "SummaryUpdate",
+    "TaskStarted",
     "Text",
     "Thinking",
     "ThreadSummary",

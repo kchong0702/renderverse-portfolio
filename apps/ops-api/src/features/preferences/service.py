@@ -42,9 +42,9 @@ class PreferencesService:
 
     async def _load(self, user_id: UUID) -> JobPreferences:
         """The user's preferences row, created with the defaults when missing"""
-        return await self._repository.get(user_id) or await self._repository.create(
+        return await self._repository.get_preferences(
             user_id
-        )
+        ) or await self._repository.get_or_create_preferences(user_id)
 
     async def get(self, user_id: UUID) -> PreferencesRead:
         """The user's job preferences, created with the defaults on first read"""

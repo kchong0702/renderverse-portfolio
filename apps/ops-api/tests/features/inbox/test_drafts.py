@@ -242,6 +242,16 @@ async def test_a_refused_draft_returns_the_screen_to_fix_it(client, google, harn
     assert response.json() == {"reason": "No facts to draft from", "next": portfolio}
 
 
+async def test_an_unreadable_draft_gives_a_clear_error(client, google, harness):
+    await connect_google(client)
+    google.messages = {"m1": THREAD}
+    harness.outcomes = [a2a_task("COMPLETED", artifact_parts=[{"data": {"body": 1}}])]
+
+    response = await client.post(f"{INBOX}/t-1/reply-draft")
+
+    assert response.status_code == 503
+
+
 async def test_a_follow_up_draft_is_written_for_the_application(
     client, google, harness
 ):

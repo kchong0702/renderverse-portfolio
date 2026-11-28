@@ -14,7 +14,7 @@ from src.core.auth.dependencies import (
     AuthServiceDep,
     CurrentUserDep,
     OAuthProvidersDep,
-    current_user,
+    current_session,
 )
 from src.core.auth.enums import Role
 from src.core.auth.models import PASSWORD
@@ -140,7 +140,9 @@ async def _finish_link(
     """Link the account to the user who started linking, if they are still signed in,
     and go back to ops-web"""
     try:
-        user = await current_user(service, request.cookies.get(SESSION_COOKIE))
+        user = (
+            await current_session(service, request.cookies.get(SESSION_COOKIE))
+        ).user
     except Unauthorized:
         return _settings_page(service.settings, "failed")
     if str(user.id) != user_id:

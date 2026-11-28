@@ -151,7 +151,7 @@ async def _follow(client, document_id: str) -> list[dict]:
     """The document's career-consultant thread's turn, read from its stream until it
     ends"""
     thread = await thread_of(client, "career-consultant", document_id)
-    return sse_events(await client.get(f"{PREFIX}/agent/threads/{thread}/stream"))
+    return sse_events(await client.get(f"{PREFIX}/assistant/threads/{thread}/stream"))
 
 
 def _replies_on_each_thread(sent: dict) -> dict | list:
@@ -279,9 +279,9 @@ async def test_tailoring_copies_the_master_and_starts_a_turn_on_the_copys_thread
         "- Kubernetes in production (partly)."
     )
     assert first["parts"][1]["data"]["desired_document_id"] == copy_id
-    messages = (await client.get(f"{PREFIX}/agent/threads/{thread}/messages")).json()[
-        "messages"
-    ]
+    messages = (
+        await client.get(f"{PREFIX}/assistant/threads/{thread}/messages")
+    ).json()["messages"]
     assert [(m["role"], m["document_id"]) for m in messages] == [
         ("user", copy_id),
         ("agent", copy_id),
@@ -337,7 +337,9 @@ async def test_tailoring_skips_only_the_copy_whose_thread_is_busy(app, client, h
     busy = await thread_of(
         client, "career-consultant", first["cover_letter"]["document_id"]
     )
-    await app.state.container.store().create(UUID(me["id"]), busy, "career-consultant")
+    await app.state.container.run_repository().create_run(
+        UUID(me["id"]), str(busy), "career-consultant", None
+    )
     harness.outcomes = [_replies_on_each_thread] * 2
 
     again = (await client.post(f"{JOBS}/{job_id}/tailor")).json()
@@ -457,7 +459,7 @@ async def test_a_question_is_answered_on_the_consultant_thread(client, harness):
     ]
 
     done = await client.post(
-        f"{PREFIX}/agent/threads/{thread}/tasks/task-1/answer",
+        f"{PREFIX}/assistant/threads/{thread}/tasks/task-1/answer",
         json={"input": "Yes, at Acme"},
     )
 
