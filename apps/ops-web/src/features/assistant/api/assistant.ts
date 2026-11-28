@@ -168,7 +168,7 @@ const TERMINAL: ReadonlySet<RunEvent["status"]> = new Set([
 ]);
 
 const threadUrl = ({ threadId }: Pick<Chat, "threadId">) =>
-  `${URL}/agent/threads/${encodeURIComponent(threadId)}`;
+  `${URL}/assistant/threads/${encodeURIComponent(threadId)}`;
 
 const taskUrl = ({ chat, taskId }: Task) =>
   `${threadUrl(chat)}/tasks/${encodeURIComponent(taskId)}`;
@@ -319,13 +319,13 @@ export const fetchSession = (
   signal?: AbortSignal,
 ) =>
   http.get<AgentSession>(
-    `${URL}/agent/sessions/${conversation.agent}${sessionQuery(conversation)}`,
+    `${URL}/assistant/sessions/${conversation.agent}${sessionQuery(conversation)}`,
     signal,
   );
 
 export const startThread = (conversation: Conversation) =>
   http.post<AgentSession>(
-    `${URL}/agent/sessions/${conversation.agent}/threads${sessionQuery(conversation)}`,
+    `${URL}/assistant/sessions/${conversation.agent}/threads${sessionQuery(conversation)}`,
   );
 
 export const fetchThreadMessages = (
