@@ -37,7 +37,7 @@ class WorkflowRunner:
             return await self._ezcareer.run_workflow(
                 workflow,
                 user_id=user_id,
-                context_id=f"{user_id}:{uuid4()}",
+                context_id=str(uuid4()),
                 data=data,
                 metadata=metadata,
                 execute_tool=execute,

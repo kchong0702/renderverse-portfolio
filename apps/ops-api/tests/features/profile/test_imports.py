@@ -93,7 +93,6 @@ async def _changes(client) -> list[dict]:
 
 
 async def test_an_export_adds_what_the_profile_lacks(app, client, harness):
-    me = (await client.get(f"{PREFIX}/me")).json()
     data = _export(
         Profile="First Name,Last Name,Headline\nKelvin,Chong,Backend engineer\n",
         Positions=POSITIONS,
@@ -154,7 +153,6 @@ async def test_an_export_adds_what_the_profile_lacks(app, client, harness):
     [request] = harness.received
     assert request.url.path == "/ezcareer/a2a/import-profile"
     message = a2a_sent(harness)[0]["params"]["message"]
-    assert message["contextId"].startswith(f"{me['id']}:")
     files = message["parts"][0]["data"]["files"]
     assert [f["name"] for f in files] == ["Profile.csv", "Positions.csv"]
     assert files[1]["rows"] == [
