@@ -40,7 +40,7 @@ def _columns(page: Page) -> int:
     return 1
 
 
-def _photo(page: Page) -> dict[str, Any] | None:
+def _likely_photo(page: Page) -> dict[str, Any] | None:
     """The first image on the page at least 40pt each way, taken as the photo"""
     return next(
         (
@@ -109,7 +109,7 @@ def suggest_look(pdf: bytes) -> LookSuggestion:
             ),
             None,
         )
-        photo = _photo(first)
+        photo = _likely_photo(first)
         tinted = (
             sum(
                 _filled(rect)
