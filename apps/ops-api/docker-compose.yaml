@@ -23,6 +23,7 @@ services:
       context: ../..
       dockerfile: apps/ops-api/Dockerfile
       target: ops-api
+    mem_limit: 768m
     healthcheck:
       test: python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ops-api/health', timeout=5)"
       interval: 30s
@@ -36,6 +37,7 @@ services:
   ops-worker:
     <<: *ops-api
     command: ["python", "-m", "src.worker"]
+    mem_limit: 512m
 
 volumes:
   ops-api-data:

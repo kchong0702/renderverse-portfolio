@@ -6,6 +6,7 @@ services:
       dockerfile: apps/ops-web/Dockerfile
       target: ops-web
     restart: always
+    mem_limit: 128m
     depends_on:
       - ops-api
     healthcheck:

@@ -6,6 +6,7 @@ services:
       dockerfile: apps/ezcareer-harness/Dockerfile
       target: ezcareer-harness
     restart: always
+    mem_limit: 1g
     depends_on:
       artifact-service:
         condition: service_started

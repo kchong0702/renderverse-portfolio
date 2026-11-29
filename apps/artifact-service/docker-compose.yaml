@@ -6,6 +6,7 @@ services:
       dockerfile: apps/artifact-service/Dockerfile
       target: artifact-service
     restart: always
+    mem_limit: 1536m
     security_opt:
       - seccomp=infra/seccomp/chromium.json
     env_file:

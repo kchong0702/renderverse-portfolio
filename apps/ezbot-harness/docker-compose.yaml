@@ -9,6 +9,7 @@ services:
       <<: *build
       target: laya
     restart: always
+    mem_limit: 3g
     environment:
       LAYA_THREADS: "${LAYA_THREADS:-2}"
     healthcheck:
@@ -27,6 +28,7 @@ services:
       <<: *build
       target: ezbot
     restart: always
+    mem_limit: 512m
     depends_on:
       - laya
     env_file:
