@@ -1,5 +1,8 @@
+import subprocess
+import sys
 from collections.abc import Iterator
 from datetime import timedelta
+from pathlib import Path
 
 import httpx2
 import pytest
@@ -404,6 +407,18 @@ def test_set_password_command_sets_a_users_password(cli_database, capsys):
     assert (identity.provider, identity.email) == ("password", OWNER)
     assert verify_password(PASSWORD, identity.secret_hash)[0]
     assert capsys.readouterr().out == f"Password set for {OWNER}\n"
+
+
+def test_set_password_command_loads_every_table_a_user_maps_to():
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import src.core.auth.cli; import sqlalchemy.orm; sqlalchemy.orm.configure_mappers()",
+        ],
+        check=True,
+        cwd=Path(__file__).parents[2],
+    )
 
 
 def test_set_password_command_refuses_an_unknown_email(cli_database, capsys):

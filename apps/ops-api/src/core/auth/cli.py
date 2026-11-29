@@ -7,6 +7,7 @@ from getpass import getpass
 from src.core.auth.service import AuthService
 from src.core.config import get_settings
 from src.core.exceptions import InvalidInput
+from src.db import models  # noqa: F401
 from src.db.session import create_engine, create_session_factory, session_scope
 
 
