@@ -5,6 +5,7 @@ export {
   type Conversation,
 } from "./api/assistant";
 export { default as AssistantDock } from "./components/AssistantDock";
+export { default as Replies } from "./components/Replies";
 export {
   useAnswerTask,
   useClearConversation,
