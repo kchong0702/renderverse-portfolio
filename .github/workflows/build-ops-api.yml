@@ -1,0 +1,28 @@
+name: Build ops-api
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/ops-api/**
+      - packages/document-schema/**
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/build-ops-api.yml
+      - .github/workflows/reusable-build-image.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/reusable-build-image.yml
+    with:
+      image: ops-api
+      dockerfile: apps/ops-api/Dockerfile
+      target: ops-api

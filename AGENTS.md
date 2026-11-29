@@ -28,6 +28,7 @@
 - Keep it simple, stupid: prefer the plainest code that does the job.
 - If something is used in only one place, write it inline instead of extracting a separate variable or function.
 - Aim for the smallest change that achieves the task.
+- Name a reusable GitHub Actions workflow (`on: workflow_call`) `reusable-<name>.yml`, such as `reusable-build-image.yml`. Name a workflow that runs on its own for what it does, such as `build-ops-api.yml`.
 
 # ezcareer-harness Architecture
 

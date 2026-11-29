@@ -15,6 +15,7 @@ x-base: &base
 services:
   otel-collector:
     <<: *base
+    profiles: ["dev"]
     image: otel/opentelemetry-collector-contrib:0.114.0
     restart: always
     command: ["--config=/etc/otelcol-contrib/config.yaml"]
@@ -32,6 +33,7 @@ services:
 
   postgres:
     <<: *base
+    profiles: ["dev"]
     image: postgres:17-alpine
     restart: always
     environment:

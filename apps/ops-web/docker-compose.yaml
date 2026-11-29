@@ -1,7 +1,6 @@
 services:
   ops-web:
-    image: ops-web:${TAG:-dev}
-    profiles: ["apps"]
+    image: ${OPS_WEB_IMAGE:-ops-web:dev}
     build:
       context: ../..
       dockerfile: apps/ops-web/Dockerfile

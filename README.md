@@ -120,7 +120,7 @@ In production the frontend and API must share a site (e.g. `example.com` and `ap
 
 ## Deployment
 
-The frontend is built to `apps/renderverse/dist` for Cloudflare Pages. [apps/renderverse/Dockerfile](apps/renderverse/Dockerfile) can also build it as an nginx image, taking its `VITE_*` settings from `apps/renderverse/.env` as build arguments. `pnpm run start` runs it with the other images, serving the built site on http://localhost:5173. The backend runs on a server from Docker images: [apps/ezbot-harness/Dockerfile](apps/ezbot-harness/Dockerfile) builds both `ezbot` and `ezbot-laya` (one target each), and [apps/ezbot-harness/docker-compose.yaml](apps/ezbot-harness/docker-compose.yaml) runs them. The root [docker-compose.yaml](docker-compose.yaml) includes it, adds the collector and Postgres, and puts every service on the `renderverse` network, where Ezbot reaches Laya and the collector by service name. The compose files run the images locally, so `pnpm run start` tests what production runs; production runs the images themselves, with no source code on the server.
+The frontend is built to `apps/renderverse/dist` for Cloudflare Pages, and a push to `main` that changes it publishes that build to GHCR as the `renderverse-spa` OCI artifact. [apps/renderverse/Dockerfile](apps/renderverse/Dockerfile) can also build it as an nginx image, taking its `VITE_*` settings from `apps/renderverse/.env` as build arguments. `pnpm run start` runs it with the other images, serving the built site on http://localhost:5173. The backend runs on a server from Docker images: [apps/ezbot-harness/Dockerfile](apps/ezbot-harness/Dockerfile) builds both `ezbot` and `ezbot-laya` (one target each), and [apps/ezbot-harness/docker-compose.yaml](apps/ezbot-harness/docker-compose.yaml) runs them. The root [docker-compose.yaml](docker-compose.yaml) includes it, adds the collector and Postgres, and puts every service on the `renderverse` network, where Ezbot reaches Laya, and locally the collector, by service name. The compose files run the images locally, so `pnpm run start` tests what production runs; production runs the images themselves, with no source code on the server. Postgres, the collector and renderverse have the `dev` profile, which production never enables, and `docker-compose.override.yaml` points the apps at that Postgres only locally. [infra/deploy/README.md](infra/deploy/README.md) describes the image builds and how blacksite-homelab deploys them.
 
 Ops runs from images too. [apps/ops-api/Dockerfile](apps/ops-api/Dockerfile) builds ops-api, which the `ops-worker` service runs as `python -m src.worker` with no port, and [apps/ops-web/Dockerfile](apps/ops-web/Dockerfile) builds the UI and serves it with nginx on port 5174, forwarding `/ops-api` to ops-api, so `tailscale serve` on the VM only needs to point at it. ops-web's `build` target stays the Vite `dist`; build its image with `docker compose build ops-web`. ops-api reads its keys from `apps/ops-api/.env` and keeps local files in the `ops-api-data` volume while R2 is not set up. Under compose its database is the `postgres` service; in production its database URL points at Supabase. Once `pnpm run start` is up, apply its migrations with:
 
@@ -128,11 +128,11 @@ Ops runs from images too. [apps/ops-api/Dockerfile](apps/ops-api/Dockerfile) bui
 docker compose run --rm --no-deps ops-api alembic upgrade head
 ```
 
-`pnpm run build` tags the images `:dev`; set `TAG` to tag them otherwise (e.g. a git SHA), and set the same `TAG` for `pnpm run start`, which runs the built images without building. Containers publish their ports on `127.0.0.1` only, for a Cloudflare Tunnel to reach.
+`docker compose --profile dev build` builds every image as `<name>:dev`, which `pnpm run start` then runs without building. To run other images, such as ones from GHCR, set the image variables in [infra/deploy/README.md](infra/deploy/README.md#compose-image-variables). Containers publish their ports on `127.0.0.1` only, for a Cloudflare Tunnel to reach.
 
 ## Ops
 
-Ops runs locally against the `postgres` service of the root docker compose, which stands in for Supabase. It has no profile, so `pnpm run infra:up` and `pnpm run start` run it, and `migrate` and `dev:ops-api` start it first.
+Ops runs locally against the `postgres` service of the root docker compose, which stands in for Supabase. It has the `dev` profile: `pnpm run infra:up` starts it by name, `pnpm run start` enables the profile, and `migrate`, `dev:ops-api` and `ezcareer-harness:dev` start it first.
 
 ```bash
 pnpm run migrate
@@ -193,7 +193,7 @@ Password sign-in is limited per email and per client address. ops-api takes the 
 
 ## Observability
 
-Ezbot exports traces and metrics over OTLP/HTTP to the OpenTelemetry collector defined in the root [docker-compose.yaml](docker-compose.yaml), configured by [infra/otel-collector/config.yaml](infra/otel-collector/config.yaml). There are no backends yet, so the collector prints everything to its logs through the `debug` exporter. Set `COLLECTOR_EXPORTERS_DEBUG_VERBOSITY=detailed` in the root `.env` to see full spans and metrics.
+Ezbot, ezcareer-harness and artifact-service export traces and metrics over OTLP/HTTP. Locally they send to the OpenTelemetry collector defined in the root [docker-compose.yaml](docker-compose.yaml) with the `dev` profile, configured by [infra/otel-collector/config.yaml](infra/otel-collector/config.yaml), which prints everything to its logs through the `debug` exporter. In production the collector isn't part of this app: each service sends to the VM's shared collector, managed by blacksite-homelab and exporting to Grafana Cloud, at the `OTLP_ENDPOINT` set in the root `.env`. Set `COLLECTOR_EXPORTERS_DEBUG_VERBOSITY=detailed` in the root `.env` to see full spans and metrics.
 
 Ezbot's settings come from [config.toml](apps/ezbot-harness/config.toml), overridden by `.env` and environment variables prefixed with `EZBOT_`, using `__` for nested keys (e.g. `EZBOT_OBSERVABILITY__OTLP_ENDPOINT`).
 

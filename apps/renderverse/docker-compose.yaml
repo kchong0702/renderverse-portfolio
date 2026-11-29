@@ -1,7 +1,7 @@
 services:
   renderverse:
-    image: renderverse:${TAG:-dev}
-    profiles: ["apps"]
+    image: renderverse:dev
+    profiles: ["dev"]
     build:
       context: ../..
       dockerfile: apps/renderverse/Dockerfile
