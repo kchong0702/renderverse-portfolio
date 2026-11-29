@@ -488,27 +488,25 @@ def test_with_page_count_preservation_disabled_the_changeset_is_never_printed():
     assert sent == []
 
 
-def test_a_document_with_an_image_is_proposed_unprinted_with_a_note_saying_so():
+def test_a_document_with_a_photo_is_printed_with_its_signed_url_and_no_bytes():
     model = _model(READ, READ_SKILL, _propose(NEW_BULLET), DONE)
     sent: list[httpx.Request] = []
-    asked: list[JsonValue] = []
 
-    done = _send(
+    _send(
         _client(model, partial(_print, sent=sent)),
         _request(),
         answers={"read_document": _loaded(), "propose_changeset": SAVED},
-        asked=asked,
+        asked=[],
     )
 
-    [proposed] = _proposals(asked)
-    assert proposed["changeset"]["edits"] == [NEW_BULLET.model_dump(mode="json")]
-    assert _changesets(done) == [{"document_id": "doc-1", "changeset_id": "cs-saved"}]
-    assert sent == []
+    assert sent
+    for request in sent:
+        printed = json.loads(request.content)
+        assert printed["assets"] == {}
+        assert printed["document"]["assets"] == WITH_PHOTO["assets"]
     [report] = [
         m.text
         for m in model.requests[-1]
         if isinstance(m, ToolMessage) and m.name == "propose_changeset"
     ]
-    assert report == (
-        "proposed, but the page count wasn't checked because the document has an image"
-    )
+    assert report == "proposed"

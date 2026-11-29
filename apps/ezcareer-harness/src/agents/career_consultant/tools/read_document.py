@@ -40,7 +40,8 @@ def read_document(runtime: ToolRuntime[None, CareerConsultantState]) -> Command 
                             "document": True,
                             "pdf_lines": {"__all__": {"id", "text"}},
                             "job_id": True,
-                        }
+                        },
+                        exclude={"document": {"assets": {"__all__": {"uri"}}}},
                     )
                     + "\n</document>",
                     name="read_document",

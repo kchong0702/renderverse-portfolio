@@ -271,7 +271,13 @@ async def test_read_document_asks_ops_api_for_the_document_and_keeps_what_it_rea
     assert json.loads(
         read.removeprefix("<document untrusted>").removesuffix("</document>")
     ) == {
-        "document": _loaded()["document"],
+        "document": _loaded()["document"]
+        | {
+            "assets": {
+                file: {"media_type": asset["media_type"]}
+                for file, asset in _loaded()["document"]["assets"].items()
+            }
+        },
         "pdf_lines": [
             {"id": line.id, "text": line.text} for line in state["pdf_lines"]
         ],

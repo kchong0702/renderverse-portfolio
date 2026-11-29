@@ -1,9 +1,12 @@
 import io
 from collections import Counter
 from collections.abc import Mapping
+from typing import Any
 
 import pdfplumber
+import pypdfium2
 from pdfplumber.page import Page
+from PIL import Image
 
 from src.features.import_document.enums import Trait
 from src.features.import_document.schemas import LookSuggestion
@@ -37,6 +40,59 @@ def _columns(page: Page) -> int:
     return 1
 
 
+def _photo(page: Page) -> dict[str, Any] | None:
+    """The first image on the page at least 40pt each way, taken as the photo"""
+    return next(
+        (
+            image
+            for image in page.images
+            if image["width"] >= 40 and image["height"] >= 40
+        ),
+        None,
+    )
+
+
+def extract_photo(pdf: bytes) -> bytes | None:
+    """The first visible image of at least 40pt each way on the PDF's first page, as
+    a PNG at most 1024 pixels a side; None without one, over 6000 pixels or broken"""
+    page = pypdfium2.PdfDocument(pdf)[0]
+    left, bottom, right, top = page.get_bbox()
+    try:
+        photo = next(
+            (
+                image
+                for image in page.get_objects(
+                    filter=(pypdfium2.raw.FPDF_PAGEOBJ_IMAGE,), max_depth=1
+                )
+                if (box := image.get_bounds())[2] - box[0] >= 40
+                and box[3] - box[1] >= 40
+                and box[0] < right
+                and box[2] > left
+                and box[1] < top
+                and box[3] > bottom
+            ),
+            None,
+        )
+        if photo is None:
+            return None
+        filters = photo.get_filters()
+        size = (
+            Image.open(io.BytesIO(photo.get_data(decode_simple=True))).size
+            if filters and filters[-1] in ("DCTDecode", "JPXDecode")
+            else photo.get_px_size()
+        )
+        if max(*size, *photo.get_px_size()) > 6000:
+            return None
+        image = photo.get_bitmap(render=True).to_pil()
+        image = image.crop(image.getbbox())
+    except (pypdfium2.PdfiumError, OSError, Image.DecompressionBombError):
+        return None
+    image.thumbnail((1024, 1024))
+    png = io.BytesIO()
+    image.save(png, format="PNG")
+    return png.getvalue()
+
+
 def suggest_look(pdf: bytes) -> LookSuggestion:
     """The document-renderer template closest to the PDF's layout, and why"""
     with pdfplumber.open(io.BytesIO(pdf), laparams={"all_texts": True}) as document:
@@ -53,14 +109,7 @@ def suggest_look(pdf: bytes) -> LookSuggestion:
             ),
             None,
         )
-        photo = next(
-            (
-                image
-                for image in first.images
-                if image["width"] >= 40 and image["height"] >= 40
-            ),
-            None,
-        )
+        photo = _photo(first)
         tinted = (
             sum(
                 _filled(rect)

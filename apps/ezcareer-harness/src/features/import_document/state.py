@@ -20,6 +20,10 @@ class ImportState(TypedDict, total=False):
     suggestion: LookSuggestion
     """The look the file's layout suggests"""
 
+    photo: str | None
+    """The photo on the file's first page as a PNG, as standard base64; None when it
+    has none"""
+
     structured_response: ImportedResume | None
     """The agent's last reply; None when it held no ImportedResume"""
 

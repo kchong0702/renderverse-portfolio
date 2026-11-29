@@ -47,12 +47,12 @@ async def _run_fit_pages(
     state: CareerConsultantState,
 ) -> list[CheckError] | Changeset:
     """The changeset's check errors, or once it passes, the changeset fitted to the
-    page count when enabled and the document has no assets; a task"""
+    page count when enabled; a task"""
     if errors := report_check(
         check_changeset(state["document"], changeset, sources(state))
     )["errors"]:
         return errors
-    if not page_count_preservation.enabled or state["document"].assets:
+    if not page_count_preservation.enabled:
         return changeset
     return await fit_pages(
         state["document"],
@@ -68,8 +68,8 @@ async def _propose_changeset(
     changeset: Changeset,
     runtime: ToolRuntime[None, CareerConsultantState],
 ) -> Command | ToolMessage | str:
-    """Proposes a changeset to the user. Returns "proposed" and any note, or a JSON list
-    of errors, each with its rule, edit path and what to fix; fix all, then retry."""
+    """Proposes a changeset to the user. Returns "proposed", or a JSON list of errors,
+    each with its rule, edit path and what to fix; fix all, then retry."""
     if runtime.state.get("actual_document_id") != runtime.state["desired_document_id"]:
         return ToolMessage(
             "Read the document with read_document first, then propose the changeset",
@@ -109,11 +109,7 @@ async def _propose_changeset(
             "changeset": changeset,
             "messages": [
                 ToolMessage(
-                    "proposed, but the page count wasn't checked because the "
-                    "document has an image"
-                    if page_count_preservation.enabled
-                    and runtime.state["document"].assets
-                    else "proposed",
+                    "proposed",
                     name="propose_changeset",
                     tool_call_id=runtime.tool_call_id,
                     artifact={

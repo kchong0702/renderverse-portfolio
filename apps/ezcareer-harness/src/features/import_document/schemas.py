@@ -61,3 +61,7 @@ class ImportResult(BaseModel):
 
     pdf_lines: list[Line]
     """The upload's text lines, which the draft's values cite"""
+
+    photo: str | None
+    """The photo on the upload's first page as a PNG, as standard base64; None when
+    it has none"""
