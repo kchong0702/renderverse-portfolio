@@ -361,11 +361,8 @@ async def test_a_publish_and_a_roll_back_at_once_leave_one_live_release(
 
 
 async def test_every_media_route_needs_a_session(auth_client):
-    sha = "0" * 64
     for method, path in (
         ("POST", "uploads"),
-        ("PUT", f"uploads/{sha}"),
-        ("GET", f"uploads/{sha}"),
         ("POST", "assets"),
         ("GET", "assets"),
         ("DELETE", f"assets/{uuid4()}"),

@@ -1,13 +1,12 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Path, Request, status
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, Request, status
 
 from src.adapters.storage import UploadTarget
 from src.core.auth import AdminDep
 from src.db.session import SessionDep
-from src.features.portfolio.enums import MediaSlot, MediaType
+from src.features.files.enums import MediaSlot
 from src.features.portfolio.schemas import (
     AssetRead,
     DraftRead,
@@ -71,29 +70,6 @@ async def request_upload(
 ) -> UploadTarget:
     """Where to PUT a file; 422 for a type or size the site does not take"""
     return service.upload_target(user.id, upload)
-
-
-@router.put("/uploads/{sha256}", status_code=status.HTTP_204_NO_CONTENT)
-async def receive_upload(
-    sha256: Annotated[str, Path(pattern=r"^[0-9a-f]{64}$")],
-    content_type: Annotated[MediaType, Header()],
-    request: Request,
-    user: AdminDep,
-    service: Annotated[PortfolioService, Depends(get_portfolio_service)],
-) -> None:
-    """The local storage's upload target; 404 once R2 is set up"""
-    await service.receive_upload(user.id, sha256, content_type, request.stream())
-
-
-@router.get("/uploads/{sha256}")
-async def read_upload(
-    sha256: str,
-    user: AdminDep,
-    service: Annotated[PortfolioService, Depends(get_portfolio_service)],
-) -> FileResponse:
-    """The local storage's preview URL; 404 once R2 is set up"""
-    path, media_type = await service.uploaded_file(user.id, sha256)
-    return FileResponse(path, media_type=media_type)
 
 
 @router.post("/assets", status_code=status.HTTP_201_CREATED)

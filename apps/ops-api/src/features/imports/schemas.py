@@ -6,7 +6,7 @@ from typing import Annotated
 from uuid import UUID
 
 from document_schema import ResumeDocument
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
+from pydantic import Base64Bytes, BaseModel, ConfigDict, Field, PlainSerializer
 
 from src.features.imports.enums import ImportSource, ImportStatus, LookTrait
 
@@ -118,6 +118,9 @@ class ImportResumeOutput(BaseModel):
 
     suggestion: LookSuggestion
     """The look the file's layout suggests; the draft is in its template"""
+
+    photo: Base64Bytes | None = None
+    """The photo found on the file's first page, as a PNG; None when it has none"""
 
 
 __all__ = [

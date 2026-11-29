@@ -73,6 +73,7 @@ class Container(containers.DeclarativeContainer):
         create_storage,
         settings=settings.provided.storage,
         route_prefix=settings.provided.app.route_prefix,
+        secret=settings.provided.auth.secret_key,
     )
 
     tools = providers.Singleton(
@@ -88,7 +89,10 @@ class Container(containers.DeclarativeContainer):
                     settings.provided.google,
                 ),
                 providers.Callable(
-                    document_tools, session_factory, settings.provided.documents
+                    document_tools,
+                    session_factory,
+                    storage,
+                    settings.provided.documents,
                 ),
                 providers.Callable(job_tools, session_factory, job_source, __self__),
                 providers.Callable(profile_tools, session_factory),

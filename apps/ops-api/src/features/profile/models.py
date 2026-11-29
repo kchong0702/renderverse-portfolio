@@ -69,6 +69,11 @@ class Profile(AuditMixin, Base):
     summary: Mapped[str] = mapped_column(Text(), default="")
     """A short paragraph about the user"""
 
+    photo_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("assets.id", deferrable=True, initially="DEFERRED"), default=None
+    )
+    """The photo every résumé, CV and cover letter of the user shows"""
+
 
 class Networking(AuditMixin, Base):
     __tablename__ = "networking_copies"

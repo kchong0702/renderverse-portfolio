@@ -9,7 +9,7 @@ from src.features.documents.schemas import (
     DocumentContent,
     TailoredDocument,
 )
-from src.features.documents.service import DocumentService
+from src.features.documents.service import DocumentService, signed
 from src.features.documents.tools import document_tools
 
 __all__ = [
@@ -22,4 +22,5 @@ __all__ = [
     "document_service",
     "document_tools",
     "router",
+    "signed",
 ]

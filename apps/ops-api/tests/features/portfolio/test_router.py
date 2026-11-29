@@ -256,7 +256,7 @@ async def test_only_an_admin_can_use_a_portfolio_route(
         for method, path in routes
     }
 
-    assert len(answers) == 11
+    assert len(answers) == 9
     for route, response in answers.items():
         assert (response.status_code == 403) is forbidden, route
         if forbidden:

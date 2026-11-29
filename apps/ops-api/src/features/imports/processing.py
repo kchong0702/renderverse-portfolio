@@ -130,6 +130,7 @@ async def _store(
                 row.user_id,
                 PurePath(file.filename).stem[:200] or "Résumé",
                 outcome.document,
+                outcome.photo,
             )
             row.document_id = draft.id
             row.lines = outcome.pdf_lines

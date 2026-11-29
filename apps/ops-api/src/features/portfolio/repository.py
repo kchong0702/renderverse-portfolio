@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 
 from src.db.repository import Repository
-from src.features.portfolio.models import Asset, PortfolioRelease
+from src.features.portfolio.models import PortfolioRelease
 
 
 class PortfolioRepository(Repository):
@@ -57,22 +57,6 @@ class PortfolioRepository(Repository):
                 )
             )
             or 0
-        )
-
-    async def list_assets(self, user_id: UUID) -> Sequence[Asset]:
-        """The user's files, latest first"""
-        return (
-            await self._session.scalars(
-                select(Asset)
-                .where(Asset.user_id == user_id)
-                .order_by(Asset.created_at.desc())
-            )
-        ).all()
-
-    async def get_asset(self, user_id: UUID, sha256: str) -> Asset | None:
-        """The user's file with this SHA-256, if uploaded"""
-        return await self._session.scalar(
-            select(Asset).where(Asset.user_id == user_id, Asset.sha256 == sha256)
         )
 
 

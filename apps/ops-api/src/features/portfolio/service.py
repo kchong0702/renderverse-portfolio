@@ -1,18 +1,18 @@
 from __future__ import annotations
 
-import hashlib
 from base64 import b64encode
-from collections.abc import AsyncIterator
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.adapters.storage import LocalStorage, Storage, UploadTarget
+from src.adapters.storage import Storage, UploadTarget
 from src.core.config import get_settings
 from src.core.exceptions import Conflict, InvalidInput, NotFound
-from src.features.portfolio.enums import MediaSlot, MediaType
-from src.features.portfolio.models import Asset, PortfolioRelease
+from src.features.files.enums import MediaSlot
+from src.features.files.models import Asset
+from src.features.files.repository import FileRepository
+from src.features.portfolio.models import PortfolioRelease
 from src.features.portfolio.repository import PortfolioRepository
 from src.features.portfolio.schemas import (
     About,
@@ -89,6 +89,7 @@ class PortfolioService:
         the profile, and write the live release to storage"""
         self._session = session
         self._repository = PortfolioRepository(session)
+        self._files = FileRepository(session)
         self._profile = ProfileService(session)
         self._storage = storage
 
@@ -165,33 +166,6 @@ class PortfolioService:
             b64encode(bytes.fromhex(upload.sha256)).decode(),
         )
 
-    async def receive_upload(
-        self,
-        user_id: UUID,
-        sha256: str,
-        media_type: MediaType,
-        body: AsyncIterator[bytes],
-    ) -> None:
-        """Keep a file uploaded to the local storage, checked as R2 checks it"""
-        digest, size = hashlib.sha256(), 0
-        with self._local().write_private(_private_key(user_id, sha256)) as file:
-            async for chunk in body:
-                size += len(chunk)
-                if size > media_type.max_bytes:
-                    raise InvalidInput(media_type.too_large)
-                digest.update(chunk)
-                file.write(chunk)
-            if digest.hexdigest() != sha256:
-                raise InvalidInput("The file does not match its SHA-256")
-
-    async def uploaded_file(self, user_id: UUID, sha256: str) -> tuple[Path, MediaType]:
-        """Where the local storage keeps one of the user's files, and its type"""
-        asset = await self._repository.get_asset(user_id, sha256)
-        path = self._local().private_path(_private_key(user_id, sha256))
-        if asset is None or path is None:
-            raise NotFound("No such file")
-        return path, asset.media_type
-
     async def add_asset(self, user_id: UUID, upload: Upload) -> AssetRead:
         """Keep an uploaded file; uploading the same file again keeps it once"""
         if (
@@ -199,11 +173,12 @@ class PortfolioService:
             != upload.size
         ):
             raise Conflict("The file has not been uploaded")
-        asset = await self._repository.get_asset(user_id, upload.sha256)
+        asset = await self._files.get_asset(user_id, upload.sha256)
         if asset is None:
             asset = await self._repository.create(
                 Asset(user_id=user_id, **upload.model_dump())
             )
+        asset.deleted_at = None
         return self._asset_read(asset, await self._profile.entries(user_id))
 
     async def assets(self, user_id: UUID) -> list[AssetRead]:
@@ -211,14 +186,16 @@ class PortfolioService:
         entries = await self._profile.entries(user_id)
         return [
             self._asset_read(asset, entries)
-            for asset in await self._repository.list_assets(user_id)
+            for asset in await self._files.list_assets(user_id)
         ]
 
     async def delete_asset(self, user_id: UUID, asset_id: UUID) -> None:
         """Delete a file no project shows; storage keeps it while a release shows it"""
         asset = await self._repository.get_owned(Asset, user_id, asset_id)
-        if asset is None:
+        if asset is None or asset.deleted_at is not None:
             raise NotFound("No such file")
+        if (await self._profile.photo_id(user_id)) == asset.id:
+            raise Conflict("Your résumé photo is this file")
         for entry in await self._profile.entries(user_id):
             if asset.id in (entry.image_id, entry.video_id):
                 raise Conflict(f"{entry.title} shows this file")
@@ -239,7 +216,11 @@ class PortfolioService:
             raise NotFound("No such project")
         if asset_id is not None:
             asset = await self._repository.get_owned(Asset, user_id, asset_id)
-            if asset is None or asset.media_type.slot != slot:
+            if (
+                asset is None
+                or asset.deleted_at is not None
+                or asset.media_type.slot != slot
+            ):
                 raise InvalidInput(f"No such {slot}")
         setattr(project, f"{slot}_id", asset_id)
 
@@ -248,7 +229,7 @@ class PortfolioService:
         project on the site, archived or not"""
         urls = {
             asset.id: f"/{_key(asset)}"
-            for asset in await self._repository.list_assets(user_id)
+            for asset in await self._files.list_assets(user_id)
         }
         return Snapshot(
             about=About.model_validate((await self._profile.get(user_id)).model_dump()),
@@ -312,12 +293,6 @@ class PortfolioService:
                 if asset.id in (entry.image_id, entry.video_id)
             ],
         )
-
-    def _local(self) -> LocalStorage:
-        """The local storage, which takes uploads through ops-api; 404 on R2"""
-        if not isinstance(self._storage, LocalStorage):
-            raise NotFound("Files are uploaded straight to R2")
-        return self._storage
 
 
 __all__ = ["PortfolioService"]

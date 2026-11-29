@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import shutil
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import IO
 
@@ -13,11 +15,25 @@ from src.core.exceptions import ServiceUnavailable
 
 
 class LocalStorage:
-    def __init__(self, root: Path, private_root: Path, url: str):
-        """Keep public and private files in two directories, for development"""
+    def __init__(
+        self,
+        root: Path,
+        private_root: Path,
+        upload_url: str,
+        download_url: str,
+        secret: bytes,
+    ):
+        """Keep public and private files in two directories, for development, and
+        sign download URLs with the secret"""
         self._root = root
         self._private_root = private_root
-        self._url = url
+        self._upload_url = upload_url
+        self._download_url = download_url
+        self._secret = secret
+
+    def _sign(self, key: str, expires: int) -> str:
+        """The signature of a download URL for the key until expires"""
+        return hmac.new(self._secret, f"{key}:{expires}".encode(), "sha256").hexdigest()
 
     async def put(
         self, key: str, body: bytes, content_type: str, cache_control: str
@@ -30,13 +46,23 @@ class LocalStorage:
     ) -> UploadTarget:
         """The ops-api route that writes the private file"""
         return UploadTarget(
-            url=f"{self._url}/{PurePosixPath(key).name}",
-            headers={"Content-Type": content_type},
+            url=f"{self._upload_url}/{key}", headers={"Content-Type": content_type}
         )
 
     def download_url(self, key: str) -> str:
-        """The ops-api route that reads the private file"""
-        return f"{self._url}/{PurePosixPath(key).name}"
+        """The ops-api route that reads the private file, signed for an hour"""
+        expires = int(time.time()) + 60 * 60
+        return (
+            f"{self._download_url}/{key}"
+            f"?expires={expires}&signature={self._sign(key, expires)}"
+        )
+
+    def signed(self, key: str, expires: int, signature: str) -> bool:
+        """Whether a download URL for the key is unexpired and signed by this
+        storage"""
+        return expires > time.time() and hmac.compare_digest(
+            signature, self._sign(key, expires)
+        )
 
     async def put_private(self, key: str, body: bytes, content_type: str) -> None:
         """Write the file under the private root"""

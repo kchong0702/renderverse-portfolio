@@ -17,18 +17,21 @@ R2 = R2Settings(
     secret_access_key=SecretStr("secret"),
 )
 CHECKSUM = "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
+KEY = SecretStr("k" * 32)
 
 
 def test_r2_is_used_once_every_setting_is_set_and_a_partial_setup_fails(tmp_path):
-    assert isinstance(create_storage(StorageSettings(r2=R2), "/ops-api"), R2Storage)
-    local = create_storage(StorageSettings(local_dir=tmp_path), "/x")
+    assert isinstance(
+        create_storage(StorageSettings(r2=R2), "/ops-api", KEY), R2Storage
+    )
+    local = create_storage(StorageSettings(local_dir=tmp_path), "/x", KEY)
     assert isinstance(local, LocalStorage)
     with pytest.raises(ValidationError, match="also set private_bucket, secret_acc"):
         R2Settings(**{**R2.model_dump(), "private_bucket": "", "secret_access_key": ""})
 
 
 async def test_local_storage_writes_under_its_directory(tmp_path):
-    storage = create_storage(StorageSettings(local_dir=tmp_path), "/ops-api")
+    storage = create_storage(StorageSettings(local_dir=tmp_path), "/ops-api", KEY)
 
     await storage.put("release/current.json", b"{}", "application/json", "max-age=60")
 
@@ -41,6 +44,7 @@ async def test_local_storage_takes_uploads_through_ops_api_and_publishes_them(
     storage = create_storage(
         StorageSettings(local_dir=tmp_path / "public", local_private_dir=tmp_path),
         "/ops-api",
+        KEY,
     )
     assert isinstance(storage, LocalStorage)
 
@@ -52,9 +56,8 @@ async def test_local_storage_takes_uploads_through_ops_api_and_publishes_them(
         raise ValueError
     await storage.publish("user/abc", "media/abc.png")
 
-    assert target.url == "/ops-api/v1/portfolio/uploads/abc"
+    assert target.url == "/ops-api/v1/files/user/abc"
     assert target.headers == {"Content-Type": "image/png"}
-    assert storage.download_url("user/abc") == "/ops-api/v1/portfolio/uploads/abc"
     assert [path.name for path in (tmp_path / "user").iterdir()] == ["abc"]
     assert await storage.size("user/abc") == 3
     assert await storage.public_keys("media/") == ["media/abc.png"]
@@ -62,6 +65,26 @@ async def test_local_storage_takes_uploads_through_ops_api_and_publishes_them(
     await storage.delete("user/abc")
     assert await storage.public_keys("media/") == []
     assert await storage.size("user/abc") is None
+
+
+def test_local_download_urls_hold_only_for_their_key_until_they_expire(
+    tmp_path, monkeypatch
+):
+    storage = create_storage(StorageSettings(local_dir=tmp_path), "/ops-api", KEY)
+    assert isinstance(storage, LocalStorage)
+
+    url = urlsplit(storage.download_url("user/abc"))
+    query = {name: value for name, [value] in parse_qs(url.query).items()}
+    expires, signature = int(query["expires"]), query["signature"]
+
+    assert url._replace(query="").geturl() == (
+        "http://127.0.0.1:8100/ops-api/v1/files/user/abc"
+    )
+    assert storage.signed("user/abc", expires, signature)
+    assert not storage.signed("user/abd", expires, signature)
+    assert not storage.signed("user/abc", expires + 1, signature)
+    monkeypatch.setattr("time.time", lambda: expires + 1)
+    assert not storage.signed("user/abc", expires, signature)
 
 
 async def test_r2_uploads_with_the_content_type_and_cache_header():

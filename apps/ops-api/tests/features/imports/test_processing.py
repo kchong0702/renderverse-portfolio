@@ -1,5 +1,6 @@
-from base64 import b64decode
+from base64 import b64decode, b64encode
 from datetime import timedelta
+from hashlib import sha256
 from uuid import UUID, uuid4
 
 from cryptography.fernet import Fernet
@@ -71,14 +72,15 @@ async def _import(app, client, harness, outcome) -> dict:
     return await _listed(client, uploaded["id"])
 
 
-def _imported(document: dict = IMPORTED) -> dict:
-    """import-resume's reply for the upload"""
+def _imported(document: dict = IMPORTED, photo: bytes | None = None) -> dict:
+    """import-resume's reply for the upload, with the photo it found if any"""
     reply = {
         "document": document,
         "pdf": "JVBERi0=",
         "report": {"render_id": "0" * 64, "pages": 1, "last_page_fill": 0.4},
         "pdf_lines": LINES,
         "suggestion": SUGGESTION,
+        "photo": photo and b64encode(photo).decode(),
     }
     return a2a_task("COMPLETED", artifact_parts=[{"data": reply}])
 
@@ -371,3 +373,33 @@ async def test_a_finished_import_stays_in_the_history(app, client, harness):
     assert document["lines"] == [{"id": "p1.s1", "text": "Kelvin Chong"}]
     missing = await client.delete(f"{DOCUMENTS}/imports/{uuid4()}")
     assert missing.status_code == 404
+
+
+async def test_an_imported_photo_becomes_the_users_photo_only_when_they_have_none(
+    app, client, harness
+):
+    def with_photo(photo: bytes) -> dict:
+        """import-resume's reply holding a photo block and the photo"""
+        file = sha256(photo).hexdigest()
+        return _imported(
+            {
+                **IMPORTED,
+                "content": {
+                    "blocks": [
+                        {"kind": "photo", "id": "photo", "file": file},
+                        *IMPORTED["content"]["blocks"],
+                    ]
+                },
+                "assets": {file: {"media_type": "image/png"}},
+            },
+            photo,
+        )
+
+    first = await _import(app, client, harness, with_photo(b"first"))
+    second = await _import(app, client, harness, with_photo(b"second"))
+
+    for done in (first, second):
+        body = (await client.get(f"{DOCUMENTS}/{done['document_id']}")).json()["body"]
+        assert body["content"]["blocks"][0]["file"] == sha256(b"first").hexdigest()
+        served = await client.get(body["assets"][sha256(b"first").hexdigest()]["uri"])
+        assert served.content == b"first"

@@ -734,7 +734,11 @@ def storage(tmp_path: Path) -> "LocalStorage":
     from src.adapters.storage import LocalStorage
 
     return LocalStorage(
-        tmp_path / "public", tmp_path / "private", "/ops-api/v1/portfolio/uploads"
+        tmp_path / "public",
+        tmp_path / "private",
+        "/ops-api/v1/files",
+        "http://ops.test/ops-api/v1/files",
+        b"k" * 32,
     )
 
 
