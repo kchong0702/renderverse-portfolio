@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 from pydantic import (
     AliasChoices,
     BaseModel,
+    ConfigDict,
     Field,
     HttpUrl,
     SecretStr,
@@ -48,7 +49,9 @@ def _split_csv(v: object) -> object:
 
 
 class AppSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     name: str = _APP_NAME
     """Application name"""
@@ -95,7 +98,9 @@ class AppSettings(BaseModel):
 
 
 class TraceRedactionSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     hide_inputs: bool = False
     """Hide everything a span received: the input value (replaced with
@@ -139,7 +144,9 @@ class TraceRedactionSettings(BaseModel):
 
 
 class ObservabilitySettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     service_name: str = _APP_NAME
     """Application service name"""
@@ -193,7 +200,9 @@ class ObservabilitySettings(BaseModel):
 
 
 class AgentSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     name: str
     """Agent name, such as career-consultant"""
@@ -216,7 +225,9 @@ class AgentSettings(BaseModel):
 
 
 class GraphProfile(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     name: str
     """Graph name, such as edit"""
@@ -243,7 +254,9 @@ class GraphProfile(BaseModel):
 
 
 class ArtifactServiceSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     url: HttpUrl = HttpUrl("http://127.0.0.1:8210/artifact-service")
     """artifact-service's base URL, route prefix included"""
@@ -256,7 +269,9 @@ class ArtifactServiceSettings(BaseModel):
 
 
 class EmailSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     max_threads: int = Field(default=20, gt=0)
     """Most threads one search_threads call shows the agent"""
@@ -272,7 +287,9 @@ class EmailSettings(BaseModel):
 
 
 class PageCountPreservationSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     enabled: bool = True
     """Whether propose_changeset trims bullets to keep a document's page count"""
@@ -282,7 +299,9 @@ class PageCountPreservationSettings(BaseModel):
 
 
 class DatabaseSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     url: SecretStr = SecretStr("postgresql+psycopg://ops:ops@localhost:5432/ops")
     """SQLAlchemy async URL on psycopg of the Postgres server ops-api shares"""
@@ -295,7 +314,9 @@ class DatabaseSettings(BaseModel):
 
 
 class TaskSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     resume_window_seconds: float = Field(default=600, gt=0)
     """A taken-over agent task updated this recently resumes from its last
@@ -327,6 +348,7 @@ class Settings(BaseSettings):
         frozen=True,
         validate_default=True,
         toml_file=str(_DEFAULT_TOML),
+        use_attribute_docstrings=True,
     )
 
     app: AppSettings = Field(default_factory=AppSettings)
