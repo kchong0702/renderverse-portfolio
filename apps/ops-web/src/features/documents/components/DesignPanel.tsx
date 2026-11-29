@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { buttonClass } from "@/shared/components/button";
 import { cn } from "@/shared/lib/cn";
 import type { DocumentRecord, Edit } from "../api/documents";
+import { usePhotoPicker } from "../hooks/useDocuments";
 import { families, familyOf, membersOf, sideColumn } from "../lib/templates";
 import { useEditorStore } from "../state/editorStore";
 import { ChevronIcon, PersonIcon } from "./ui/Icons";
@@ -124,6 +125,7 @@ export default function DesignPanel({
     (block) => block.kind === "photo",
   );
   const shown = photo && !photo.hidden;
+  const picker = usePhotoPicker(document.id);
   const change = (patch: Partial<Design>) => onDesign({ ...design, ...patch });
   const spot = template.photo ?? "top";
   const where =
@@ -353,6 +355,7 @@ export default function DesignPanel({
         />
       </Group>
 
+      {picker.picker}
       <Group
         heading={t("documents.design.photo")}
         note={
@@ -394,17 +397,30 @@ export default function DesignPanel({
                 onPick={(photo_size) => change({ photo_size })}
               />
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                onEdit([
-                  { kind: "update_visibility", block: photo.id, hidden: true },
-                ])
-              }
-              className="border-hair bg-panel text-crit inline-flex min-h-9 cursor-pointer items-center self-start rounded-lg border px-3.5 text-[13px] font-semibold"
-            >
-              {t("documents.design.removePhoto")}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={picker.pick}
+                className="border-hair bg-panel text-ink-2 inline-flex min-h-9 cursor-pointer items-center rounded-lg border px-3.5 text-[13px] font-semibold"
+              >
+                {t("documents.design.replacePhoto")}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onEdit([
+                    {
+                      kind: "update_visibility",
+                      block: photo.id,
+                      hidden: true,
+                    },
+                  ])
+                }
+                className="border-hair bg-panel text-crit inline-flex min-h-9 cursor-pointer items-center rounded-lg border px-3.5 text-[13px] font-semibold"
+              >
+                {t("documents.design.removePhoto")}
+              </button>
+            </div>
           </>
         ) : (
           <button
@@ -419,7 +435,7 @@ export default function DesignPanel({
                         hidden: false,
                       },
                     ])
-                : undefined
+                : picker.pick
             }
             className={cn(buttonClass(), "self-start")}
           >

@@ -4,6 +4,8 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { activeImportsQueryOptions } from "@/features/imports";
+import i18n from "@/i18n";
+import { formatSize } from "@/shared/lib/size";
 import {
   cancelImport,
   createDocument,
@@ -18,6 +20,9 @@ import {
   setMaster,
   startImport,
   undoChangesetEdit,
+  uploadPhoto,
+  PHOTO_MAX_BYTES,
+  PHOTO_TYPES,
   type DocumentRecord,
 } from "../api/documents";
 
@@ -68,6 +73,29 @@ export const editDocumentMutationOptions = mutationOptions({
 export const designDocumentMutationOptions = mutationOptions({
   ...editDocumentMutationOptions,
   mutationKey: ["documents", "design"],
+});
+
+export const uploadPhotoMutationOptions = mutationOptions({
+  mutationKey: ["documents", "edit", "photo"],
+  mutationFn: ({ id, file }: { id: string; file: File }) => {
+    if (!PHOTO_TYPES.includes(file.type))
+      throw new Error(i18n.t("documents.photo.wrongType", { name: file.name }));
+    if (file.size > PHOTO_MAX_BYTES)
+      throw new Error(
+        i18n.t("documents.photo.tooLarge", {
+          name: file.name,
+          size: formatSize(file.size, i18n.language),
+        }),
+      );
+    return uploadPhoto({ id, file });
+  },
+  scope: { id: "documents:edit" },
+  onSuccess: (document, _upload, _result, { client }) => {
+    client.setQueryData(documentQueryOptions(document.id).queryKey, document);
+    return client.invalidateQueries({
+      queryKey: documentsQueryOptions.queryKey,
+    });
+  },
 });
 
 const refreshDocument = (client: QueryClient, id: string) =>

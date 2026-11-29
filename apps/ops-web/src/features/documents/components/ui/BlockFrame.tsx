@@ -12,6 +12,7 @@ import {
   withBlockAfter,
   withoutBlock,
 } from "../../lib/arrangement";
+import { usePhotoPicker } from "../../hooks/useDocuments";
 import { isSection, withNewIds } from "../../lib/items";
 import { useEditorStore } from "../../state/editorStore";
 import {
@@ -22,7 +23,14 @@ import {
 } from "./chrome";
 import Handle from "./Handle";
 import HotBar from "./HotBar";
-import { DeleteIcon, DownIcon, DuplicateIcon, MoveIcon, UpIcon } from "./Icons";
+import {
+  DeleteIcon,
+  DownIcon,
+  DuplicateIcon,
+  MoveIcon,
+  PersonIcon,
+  UpIcon,
+} from "./Icons";
 import { arrange, blockLabel, usePage } from "./PageContext";
 
 export default function BlockFrame({
@@ -36,6 +44,7 @@ export default function BlockFrame({
 }) {
   const { t } = useTranslation();
   const page = usePage();
+  const photo = usePhotoPicker(page.record.id);
   const key = `k:${block.id}`;
   const selected = useEditorStore((state) => state.selected === key);
   const hovered = useEditorStore((state) => state.hovered.block === block.id);
@@ -221,6 +230,20 @@ export default function BlockFrame({
             >
               <DuplicateIcon />
             </button>
+          )}
+          {block.kind === "photo" && (
+            <>
+              {photo.picker}
+              <button
+                type="button"
+                aria-label={t("documents.page.replacePhoto")}
+                title={t("documents.page.replacePhoto")}
+                onClick={photo.pick}
+                className={toolButtonClass}
+              >
+                <PersonIcon />
+              </button>
+            </>
           )}
           {(section || block.kind === "photo") && (
             <button
