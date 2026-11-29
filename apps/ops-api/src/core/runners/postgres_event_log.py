@@ -149,15 +149,15 @@ class PostgresRunEventLog:
                     changed.wait(), timeout=self._settings.run_poll_seconds
                 )
 
-    async def get_last(self, run_id: str) -> dict[str, Any] | None:
-        """The run's last event, or None before its first"""
+    async def get_last(
+        self, run_id: str, status: str | None = None
+    ) -> dict[str, Any] | None:
+        """The run's last event, or its last with that status; None when there is none"""
+        query = select(AgentEvent.data).where(AgentEvent.run_id == run_id)
+        if status is not None:
+            query = query.where(AgentEvent.data["status"].as_string() == status)
         async with self._sessions() as session:
-            return await session.scalar(
-                select(AgentEvent.data)
-                .where(AgentEvent.run_id == run_id)
-                .order_by(AgentEvent.seq.desc())
-                .limit(1)
-            )
+            return await session.scalar(query.order_by(AgentEvent.seq.desc()).limit(1))
 
     async def aclose(self) -> None:
         """Close this process's listening connection without listening again"""

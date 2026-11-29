@@ -14,6 +14,7 @@ from src.app.actor import set_actor, user_actor
 from src.clients.ezcareer import (
     Completed,
     EzcareerClient,
+    Message,
     MessageMetadata,
     RunEvent,
     TaskStatus,
@@ -52,6 +53,20 @@ class _Input(BaseModel):
     pass
 
 
+class _TakesOver:
+    def __init__(self):
+        """Notes each run a sweep carries on, then follows it until shutdown"""
+        self.taken: list[str] = []
+
+    async def run(
+        self, agent_run: AgentRun, message: Message | None
+    ) -> tuple[AgentRunStatus, str | None]:
+        """Note the run taken over, then follow it until shutdown"""
+        self.taken.append(agent_run.id)
+        await asyncio.Event().wait()
+        return AgentRunStatus.COMPLETED, None
+
+
 class _Quiet:
     def __init__(self):
         """Starts a task and follows it until ops-api stops following"""
@@ -79,35 +94,47 @@ def _as_is(
 
 @asynccontextmanager
 async def _process(
-    engine: AsyncEngine, settings: EzcareerSettings, harness: object = None
+    engine: AsyncEngine,
+    settings: EzcareerSettings,
+    harness: object = None,
+    takes_over: object = None,
 ) -> AsyncIterator[tuple[AgentRunner, AgentRunCoordinator]]:
     """One more ops-api process's runner and coordinator, on an event log of its own,
-    closed after"""
+    closed after; the coordinator takes runs over with takes_over if given"""
     sessions = create_session_factory(engine)
     log = postgres_event_log(engine, settings)
-    coordinator = AgentRunCoordinator(sessions, log, settings)
+    runner = AgentRunner(
+        cast(EzcareerClient, harness),
+        ToolExecutor([], sessions),
+        sessions,
+        log,
+        settings,
+        _as_is,
+    )
+    coordinator = AgentRunCoordinator(
+        sessions, log, cast(AgentRunner, takes_over or runner), settings
+    )
     try:
-        yield (
-            AgentRunner(
-                cast(EzcareerClient, harness),
-                ToolExecutor([], sessions),
-                sessions,
-                log,
-                coordinator,
-                settings,
-                _as_is,
-            ),
-            coordinator,
-        )
+        yield runner, coordinator
     finally:
         await coordinator.aclose()
         await log.aclose()
 
 
-async def _start_turn(runner: AgentRunner, user_id: UUID) -> AsyncIterator[str]:
+async def _start_turn(
+    runner: AgentRunner, coordinator: AgentRunCoordinator, user_id: UUID
+) -> AsyncIterator[str]:
     """Start a career-director turn on chat-1 saying Hi"""
-    run, _ = await runner.start_run(user_id, "chat-1", "career-director", None)
-    return runner.start_turn(run, new_message("chat-1", "m-1", "Hi", _Input(), SENT))
+    agent_run = await coordinator.register_run(
+        user_id, "chat-1", "career-director", None
+    )
+    coordinator.supervise(
+        agent_run,
+        asyncio.create_task(
+            runner.run(agent_run, new_message("chat-1", "m-1", "Hi", _Input(), SENT))
+        ),
+    )
+    return runner.stream(agent_run.id)
 
 
 async def _collect(events: AsyncIterator[str]) -> list[str]:
@@ -124,17 +151,18 @@ async def test_a_run_whose_owner_went_quiet_stays_the_threads_current_run(
     engine: AsyncEngine, postgres_user: UUID
 ):
     log = postgres_event_log(engine, QUIET)
-    async with _process(engine, QUIET) as (runner, coordinator):
-        run, _ = await runner.start_run(postgres_user, "chat-1", "agent", None)
+    taking = _TakesOver()
+    async with _process(engine, QUIET, takes_over=taking) as (runner, coordinator):
+        run = await coordinator.register_run(postgres_user, "chat-1", "agent", None)
         await log.append(run.id, {"n": 1})
         await asyncio.sleep(0.7)
-        taken: list[AgentRun] = []
 
-        await coordinator.sweep(taken.append)
+        await coordinator.sweep()
+        await asyncio.sleep(0.05)
 
-        assert taken == []
+        assert taking.taken == []
         with pytest.raises(Conflict):
-            await runner.start_run(postgres_user, "chat-1", "agent", None)
+            await coordinator.register_run(postgres_user, "chat-1", "agent", None)
         reading = asyncio.create_task(
             _collect(await runner.reconnect_stream("chat-1", None))
         )
@@ -159,18 +187,18 @@ async def test_two_processes_starting_the_same_chat_at_once_run_one_turn(
 ):
     settings = EzcareerSettings()
     async with (
-        _process(engine, settings) as (first, _),
-        _process(engine, settings) as (second, _),
+        _process(engine, settings) as (_, first),
+        _process(engine, settings) as (_, second),
     ):
         results = await asyncio.gather(
-            first.start_run(postgres_user, "chat-1", "agent", None),
-            second.start_run(postgres_user, "chat-1", "agent", None),
+            first.register_run(postgres_user, "chat-1", "agent", None),
+            second.register_run(postgres_user, "chat-1", "agent", None),
             return_exceptions=True,
         )
 
     assert sorted(type(result).__name__ for result in results) == [
+        "AgentRun",
         "Conflict",
-        "tuple",
     ]
 
 
@@ -188,8 +216,11 @@ async def test_a_run_keeps_its_agent_task_status_and_events_as_its_user(
 
     set_actor(user_actor(postgres_user))
     factory = create_session_factory(engine)
-    async with _process(engine, EzcareerSettings(), _Harness()) as (runner, _):
-        await _collect(await _start_turn(runner, postgres_user))
+    async with _process(engine, EzcareerSettings(), _Harness()) as (
+        runner,
+        coordinator,
+    ):
+        await _collect(await _start_turn(runner, coordinator, postgres_user))
 
     async with factory() as session:
         run = await session.scalar(
@@ -233,22 +264,23 @@ async def test_a_turn_whose_process_went_quiet_is_carried_on_by_another(
     factory = create_session_factory(engine)
     quiet, done = _Quiet(), _Done()
     async with (
-        _process(engine, QUIET, quiet) as (first, _),
-        _process(engine, QUIET, done) as (second, _),
+        _process(engine, QUIET, quiet) as (first, first_coordinator),
+        _process(engine, QUIET, done) as (second, second_coordinator),
     ):
-        await _start_turn(first, postgres_user)
+        await _start_turn(first, first_coordinator, postgres_user)
         await asyncio.sleep(0.7)
 
-        second_running = asyncio.create_task(second.run())
+        second_running = asyncio.create_task(second_coordinator.run())
         await asyncio.sleep(0.3)
         statuses = _statuses(
             await _collect(await second.reconnect_stream("chat-1", None))
         )
-        first_running = asyncio.create_task(first.run())
+        first_running = asyncio.create_task(first_coordinator.run())
         await asyncio.sleep(0.3)
         stopped = quiet.stopped
         first_running.cancel()
         second_running.cancel()
+        await asyncio.gather(first_running, second_running, return_exceptions=True)
 
     async with factory() as session:
         run = await session.scalar(
@@ -264,22 +296,25 @@ async def test_a_turn_whose_process_went_quiet_is_carried_on_by_another(
 async def test_a_run_whose_owner_beats_is_left_alone(
     engine: AsyncEngine, postgres_user: UUID
 ):
+    taking = _TakesOver()
     async with (
-        _process(engine, QUIET) as (first, first_coordinator),
-        _process(engine, QUIET) as (_, second_coordinator),
+        _process(engine, QUIET, takes_over=taking) as (_, first_coordinator),
+        _process(engine, QUIET, takes_over=taking) as (_, second_coordinator),
     ):
-        run, _ = await first.start_run(postgres_user, "chat-1", "agent", None)
-        taken: list[AgentRun] = []
+        run = await first_coordinator.register_run(
+            postgres_user, "chat-1", "agent", None
+        )
         for _ in range(4):
             await asyncio.sleep(0.2)
             await first_coordinator.heartbeat()
-            await second_coordinator.sweep(taken.append)
-            await first_coordinator.sweep(taken.append)
+            await second_coordinator.sweep()
+            await first_coordinator.sweep()
+        await asyncio.sleep(0.05)
 
-        assert taken == []
+        assert taking.taken == []
         async with create_session_factory(engine)() as session, session.begin():
-            assert await RunRepository(session).update_task(
-                run.id, first_coordinator.owner, "task-1"
+            assert run.id in await RunRepository(session).update_heartbeats(
+                first_coordinator.owner
             )
 
 
@@ -287,26 +322,24 @@ async def test_another_process_takes_over_a_quiet_run_and_its_owner_loses_it(
     engine: AsyncEngine, postgres_user: UUID
 ):
     sessions = create_session_factory(engine)
+    taking = _TakesOver()
     async with (
-        _process(engine, QUIET) as (first, first_coordinator),
-        _process(engine, QUIET) as (second, second_coordinator),
+        _process(engine, QUIET) as (_, first_coordinator),
+        _process(engine, QUIET, takes_over=taking) as (second, second_coordinator),
     ):
-        run, _ = await first.start_run(postgres_user, "chat-1", "agent", None)
-        async with sessions() as session, session.begin():
-            await RunRepository(session).update_task(
-                run.id, first_coordinator.owner, "task-1"
-            )
-        await asyncio.sleep(0.7)
-        taken: list[AgentRun] = []
-
-        await second_coordinator.sweep(taken.append)
-
-        [claimed] = taken
-        assert (claimed.id, claimed.thread_id, claimed.task_id) == (
-            run.id,
-            "chat-1",
-            "task-1",
+        run = await first_coordinator.register_run(
+            postgres_user, "chat-1", "agent", None, "task-1"
         )
+        await asyncio.sleep(0.7)
+
+        await second_coordinator.sweep()
+        await asyncio.sleep(0.05)
+
+        assert taking.taken == [run.id]
+        async with sessions() as session:
+            claimed = await RunRepository(session).get_thread_run("chat-1")
+        assert claimed is not None
+        assert (claimed.owner, claimed.task_id) == (second_coordinator.owner, "task-1")
         async with sessions() as session, session.begin():
             repository = RunRepository(session)
             assert run.id not in await repository.update_heartbeats(
@@ -315,9 +348,6 @@ async def test_another_process_takes_over_a_quiet_run_and_its_owner_loses_it(
             assert run.id in await repository.update_heartbeats(
                 second_coordinator.owner
             )
-            assert not await repository.update_task(
-                run.id, first_coordinator.owner, "task-2"
-            )
             assert not await repository.update_status(
                 run.id, first_coordinator.owner, AgentRunStatus.FAILED, None
             )
@@ -325,44 +355,46 @@ async def test_another_process_takes_over_a_quiet_run_and_its_owner_loses_it(
                 run.id, second_coordinator.owner, AgentRunStatus.COMPLETED, "task-1"
             )
         assert await second.paused_task("chat-1") is None
-        new, _ = await first.start_run(postgres_user, "chat-1", "agent", None)
+        new = await first_coordinator.register_run(
+            postgres_user, "chat-1", "agent", None
+        )
         assert new.id != run.id
 
 
 async def test_two_processes_sweeping_at_once_take_a_quiet_run_over_once(
     engine: AsyncEngine, postgres_user: UUID
 ):
+    taking = _TakesOver()
     async with (
-        _process(engine, QUIET) as (first, _),
-        _process(engine, QUIET) as (_, second),
-        _process(engine, QUIET) as (_, third),
+        _process(engine, QUIET) as (_, first),
+        _process(engine, QUIET, takes_over=taking) as (_, second),
+        _process(engine, QUIET, takes_over=taking) as (_, third),
     ):
-        run, _ = await first.start_run(postgres_user, "chat-1", "agent", None)
+        run = await first.register_run(postgres_user, "chat-1", "agent", None)
         await asyncio.sleep(0.7)
-        taken: list[str] = []
 
-        await asyncio.gather(
-            second.sweep(lambda run: taken.append(run.id)),
-            third.sweep(lambda run: taken.append(run.id)),
-        )
+        await asyncio.gather(second.sweep(), third.sweep())
+        await asyncio.sleep(0.05)
 
-    assert taken == [run.id]
+    assert taking.taken == [run.id]
 
 
 async def test_runs_unclaimed_on_shutdown_are_taken_over_at_once(
     engine: AsyncEngine, postgres_user: UUID
 ):
     settings = EzcareerSettings()
+    taking = _TakesOver()
     async with (
-        _process(engine, settings) as (first, first_coordinator),
-        _process(engine, settings) as (_, second),
+        _process(engine, settings) as (_, first),
+        _process(engine, settings, takes_over=taking) as (_, second),
     ):
-        run, _ = await first.start_run(postgres_user, "chat-1", "agent", None)
-        taken: list[str] = []
-        await second.sweep(lambda run: taken.append(run.id))
-        assert taken == []
+        run = await first.register_run(postgres_user, "chat-1", "agent", None)
+        await second.sweep()
+        await asyncio.sleep(0.05)
+        assert taking.taken == []
 
-        await first_coordinator.aclose()
-        await second.sweep(lambda run: taken.append(run.id))
+        await first.aclose()
+        await second.sweep()
+        await asyncio.sleep(0.05)
 
-        assert taken == [run.id]
+        assert taking.taken == [run.id]

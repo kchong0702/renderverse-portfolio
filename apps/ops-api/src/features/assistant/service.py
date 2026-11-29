@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator
 from uuid import UUID, uuid4
 
@@ -25,11 +26,12 @@ from src.clients.ezcareer import (
     StepUpdate,
     SummaryUpdate,
     ThreadSummary,
+    hitl_message,
     new_message,
 )
 from src.core.exceptions import Conflict, InvalidInput, NotFound
 from src.core.logging import get_logger
-from src.core.runners import AgentRun, AgentRunner
+from src.core.runners import AgentRun, AgentRunCoordinator, AgentRunner
 from src.db.base import utcnow
 from src.features.assistant.enums import Agent, MessageRole
 from src.features.assistant.models import (
@@ -192,12 +194,15 @@ async def _dispatch(
                     sessions,
                     runner,
                     run,
-                    runner.continue_events(
+                    runner.follow(
                         run,
-                        event.task_id,
-                        Decisions(
-                            decisions=[Decision(type="reject", message=review)]
-                            * len(event.actions)
+                        hitl_message(
+                            run.thread_id,
+                            event.task_id,
+                            Decisions(
+                                decisions=[Decision(type="reject", message=review)]
+                                * len(event.actions)
+                            ),
                         ),
                     ),
                     steps,
@@ -237,17 +242,19 @@ class AssistantService:
         session: AsyncSession,
         sessions: async_sessionmaker[AsyncSession],
         runner: AgentRunner,
+        coordinator: AgentRunCoordinator,
         ezcareer: EzcareerClient,
         documents: DocumentService,
         profile: ProfileService,
         settings: SettingsService,
     ):
         """Hold the request's session, its repository, sessions for an abandoned
-        run's answer, the runner, the harness and the services a turn's input uses"""
+        run's answer, the runner and coordinator, the harness and the input services"""
         self._session = session
         self._repository = AssistantRepository(session)
         self._sessions = sessions
         self._runner = runner
+        self._coordinator = coordinator
         self._ezcareer = ezcareer
         self._documents = documents
         self._profile = profile
@@ -284,7 +291,7 @@ class AssistantService:
 
     async def _save_message(
         self,
-        run: AgentRun,
+        agent_run: AgentRun,
         message: ThreadMessage,
         abandoned: tuple[AgentRun, AsyncIterator[RunEvent]] | None,
     ) -> None:
@@ -302,7 +309,7 @@ class AssistantService:
             await self._repository.create(message)
             await self._session.commit()
         except BaseException:
-            await self._runner.fail_run(run)
+            await self._coordinator.fail_run(agent_run)
             raise
 
     async def session(
@@ -394,20 +401,25 @@ class AssistantService:
         )
         metadata = await self._settings.run_metadata(user_id)
         await self._session.commit()
-        run, abandoned = await self._runner.start_run(
+        abandoned = await self._runner.resolve_abandoned_run(str(thread_id))
+        agent_run = await self._coordinator.register_run(
             user_id, str(thread_id), agent.value, metadata
         )
-        await self._save_message(run, message, abandoned)
-        return self._runner.start_turn(
-            run,
-            new_message(
-                str(thread_id),
-                message.id,
-                text,
-                data,
-                MessageMetadata(created_at=created_at, timezone=timezone),
-            ),
+        await self._save_message(agent_run, message, abandoned)
+        task = asyncio.create_task(
+            self._runner.run(
+                agent_run,
+                new_message(
+                    str(thread_id),
+                    message.id,
+                    text,
+                    data,
+                    MessageMetadata(created_at=created_at, timezone=timezone),
+                ),
+            )
         )
+        self._coordinator.supervise(agent_run, task)
+        return self._runner.stream(agent_run.id)
 
     async def answer(
         self,
@@ -423,11 +435,12 @@ class AssistantService:
         agent, document_id = await self._thread(user_id, thread_id, writing=True)
         metadata = await self._settings.run_metadata(user_id)
         await self._session.commit()
-        run, abandoned = await self._runner.start_run(
+        abandoned = await self._runner.resolve_abandoned_run(str(thread_id))
+        agent_run = await self._coordinator.register_run(
             user_id, str(thread_id), agent.value, metadata, task_id
         )
         await self._save_message(
-            run,
+            agent_run,
             ThreadMessage(
                 id=uuid4().hex,
                 user_id=user_id,
@@ -439,7 +452,11 @@ class AssistantService:
             ),
             abandoned,
         )
-        return self._runner.continue_turn(run, task_id, answer)
+        task = asyncio.create_task(
+            self._runner.run(agent_run, hitl_message(str(thread_id), task_id, answer))
+        )
+        self._coordinator.supervise(agent_run, task)
+        return self._runner.stream(agent_run.id)
 
     async def decide(
         self,

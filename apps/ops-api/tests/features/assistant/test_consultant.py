@@ -263,7 +263,7 @@ async def test_a_thread_takes_no_new_message_while_its_turn_runs(app, client, ha
     document = await _document(client)
     me = (await client.get(f"{PREFIX}/me")).json()
     thread = await thread_of(client, "career-consultant", document["id"])
-    await app.state.container.agent_runner().start_run(
+    await app.state.container.run_coordinator().register_run(
         UUID(me["id"]), str(thread), "career-consultant", None
     )
 

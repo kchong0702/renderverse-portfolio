@@ -139,3 +139,13 @@ def test_only_the_postgres_event_log_reaches_its_storage():
     }
 
     assert offenders == set(), f"modules reaching the event log: {sorted(offenders)}"
+
+
+def test_the_agent_runner_never_reaches_the_coordinator():
+    runner = SRC / "core" / "runners" / "agent_runner.py"
+
+    assert not {
+        name
+        for name in _names(runner) | _modules(runner)
+        if "coordinator" in name.casefold()
+    }

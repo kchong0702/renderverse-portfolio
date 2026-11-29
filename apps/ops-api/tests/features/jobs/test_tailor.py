@@ -337,7 +337,7 @@ async def test_tailoring_skips_only_the_copy_whose_thread_is_busy(app, client, h
     busy = await thread_of(
         client, "career-consultant", first["cover_letter"]["document_id"]
     )
-    await app.state.container.agent_runner().start_run(
+    await app.state.container.run_coordinator().register_run(
         UUID(me["id"]), str(busy), "career-consultant", None
     )
     harness.outcomes = [_replies_on_each_thread] * 2

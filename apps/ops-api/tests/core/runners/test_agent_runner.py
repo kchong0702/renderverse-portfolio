@@ -25,10 +25,12 @@ from src.clients.ezcareer import (
     ModelChoice,
     RunEvent,
     RunMetadata,
+    TaskStarted,
     TaskStatus,
     ToolRequest,
     ToolsRequested,
     Widget,
+    hitl_message,
     new_message,
 )
 from src.clients.ezcareer.schemas import Text
@@ -139,26 +141,42 @@ def _runner(
         ],
         AsyncIterator[BaseModel],
     ] = _as_is,
-) -> AgentRunner:
-    """A runner over the scripted harness with one shelf tool"""
+) -> tuple[AgentRunner, AgentRunCoordinator]:
+    """A runner over the scripted harness with one shelf tool, and its coordinator"""
     log = sqlite_event_log(factory, SETTINGS)
-    return AgentRunner(
+    runner = AgentRunner(
         cast(EzcareerClient, harness),
         ToolExecutor([ReadTool("shelf", _Input, shelf)], factory),
         factory,
         log,
-        AgentRunCoordinator(factory, log, SETTINGS),
         SETTINGS,
         dispatch,
     )
+    return runner, AgentRunCoordinator(factory, log, runner, SETTINGS)
+
+
+def _supervise(
+    runner: AgentRunner,
+    coordinator: AgentRunCoordinator,
+    agent_run: AgentRun,
+    message: Message | None,
+) -> AsyncIterator[str]:
+    """Run the agent run in a task the coordinator supervises and stream it"""
+    coordinator.supervise(
+        agent_run, asyncio.create_task(runner.run(agent_run, message))
+    )
+    return runner.stream(agent_run.id)
 
 
 async def _start(
     runner: AgentRunner,
+    coordinator: AgentRunCoordinator,
     thread_id: str = "chat-1",
     run_metadata: RunMetadata | None = None,
 ) -> AsyncIterator[str]:
-    run, _ = await runner.start_run(uuid4(), thread_id, "agent", run_metadata)
+    agent_run = await coordinator.register_run(
+        uuid4(), thread_id, "agent", run_metadata
+    )
     message = new_message(
         thread_id,
         "m-1",
@@ -166,7 +184,7 @@ async def _start(
         _Input(),
         MessageMetadata(created_at=utcnow(), timezone="UTC"),
     )
-    return runner.start_turn(run, message)
+    return _supervise(runner, coordinator, agent_run, message)
 
 
 async def _ended(
@@ -202,7 +220,7 @@ async def test_a_run_streams_each_event_with_its_id_and_a_retry_hint_first(facto
     events = [
         e
         async for e in await _start(
-            _runner(harness, factory),
+            *_runner(harness, factory),
             run_metadata=model,
         )
     ]
@@ -248,7 +266,7 @@ async def test_a_run_ends_as_its_last_event_says_with_the_task_it_followed(facto
     for runner in [_runner(harness, factory)] * 3 + [
         _runner(harness, factory, dispatch=carded)
     ]:
-        [e async for e in await _start(runner)]
+        [e async for e in await _start(*runner)]
         ended.append(await _ended(factory))
 
     assert ended == [
@@ -268,10 +286,10 @@ async def test_a_thread_runs_one_turn_at_a_time(factory):
             yield Completed(reply="1")
 
     runner = _runner(_Waits(), factory)
-    stream = await _start(runner)
+    stream = await _start(*runner)
 
     with pytest.raises(Conflict):
-        await _start(runner)
+        await _start(*runner)
     release.set()
     [e async for e in stream]
 
@@ -281,8 +299,8 @@ async def test_reconnecting_skips_what_the_client_saw_and_refuses_another_runs_i
 ):
     harness = _Harness()
     harness.subscribed = [[Text(turn="t", text="1"), Completed(reply="1")]]
-    runner = _runner(harness, factory)
-    events = [e async for e in await _start(runner)]
+    runner, coordinator = _runner(harness, factory)
+    events = [e async for e in await _start(runner, coordinator)]
 
     resumed = [e async for e in await runner.reconnect_stream("chat-1", _id(events[1]))]
 
@@ -308,7 +326,7 @@ async def test_the_tools_a_task_asks_for_are_executed_and_their_results_sent(
         [Completed(reply="Dune.")],
     ]
 
-    statuses = await _statuses(await _start(_runner(harness, factory)))
+    statuses = await _statuses(await _start(*_runner(harness, factory)))
 
     assert statuses == ["started", "completed"]
     [_, (kind, results)] = harness.sent
@@ -336,7 +354,7 @@ async def test_a_tool_that_raises_is_logged_and_answered_with_an_error_so_the_tu
     runner = _runner(harness, factory, broken)
 
     with capture_logs() as logs:
-        statuses = await _statuses(await _start(runner))
+        statuses = await _statuses(await _start(*runner))
 
     assert statuses == ["started", "completed"]
     assert [
@@ -364,7 +382,7 @@ async def test_a_dropped_stream_reconnects_and_follows_the_task_on(factory):
         TaskStatus(task_id="task-1", status_events=[]),
     ]
 
-    events = [e async for e in await _start(_runner(harness, factory))]
+    events = [e async for e in await _start(*_runner(harness, factory))]
 
     statuses = [e.split('"status":"')[1].split('"')[0] for e in events]
     assert statuses == [
@@ -394,7 +412,7 @@ async def test_a_task_that_ended_while_ops_api_was_away_ends_the_run_as_it_did(
         TaskStatus(task_id="task-1", status_events=[Completed(reply="Done.")])
     ]
 
-    statuses = await _statuses(await _start(_runner(harness, factory)))
+    statuses = await _statuses(await _start(*_runner(harness, factory)))
 
     assert statuses == ["started", "reconnecting", "reconnected", "completed"]
     assert await _ended(factory) == (AgentRunStatus.COMPLETED, "task-1")
@@ -418,7 +436,7 @@ async def test_a_pause_found_on_reconnecting_has_its_tools_executed(factory):
         )
     ]
 
-    statuses = await _statuses(await _start(_runner(harness, factory)))
+    statuses = await _statuses(await _start(*_runner(harness, factory)))
 
     assert statuses == ["started", "reconnecting", "reconnected", "completed"]
     assert [kind for kind, _ in harness.sent] == ["start", "status", "results"]
@@ -436,7 +454,7 @@ async def test_a_message_the_harness_may_not_have_got_is_found_by_its_thread(
     harness.subscribed = [[Completed(reply="Hi.")]]
     before = utcnow()
 
-    statuses = await _statuses(await _start(_runner(harness, factory)))
+    statuses = await _statuses(await _start(*_runner(harness, factory)))
 
     assert statuses == ["reconnecting", "reconnected", "started", "completed"]
     [(kind, asked)] = harness.sent
@@ -454,9 +472,9 @@ async def test_a_pause_found_for_a_message_the_harness_may_not_have_got_is_answe
     asked = InputRequired(task_id="task-7", widget=Widget(label="Which role?"))
     harness = _Lost()
     harness.statuses = [TaskStatus(task_id="task-7", status_events=[asked])]
-    runner = _runner(harness, factory)
+    runner, coordinator = _runner(harness, factory)
 
-    statuses = await _statuses(await _start(runner))
+    statuses = await _statuses(await _start(runner, coordinator))
 
     assert statuses == ["reconnecting", "reconnected", "started", "input_required"]
     assert await _ended(factory) == (AgentRunStatus.INPUT_REQUIRED, "task-7")
@@ -470,12 +488,14 @@ async def test_a_refused_answer_ends_the_run_with_its_task_and_drops_its_results
         async def submit(self, *args: object) -> Failed:
             return Failed(reason="No such task")
 
-    runner = _runner(_Refuses(), factory)
-    run, _ = await runner.start_run(uuid4(), "chat-1", "agent", None, "task-1")
+    runner, coordinator = _runner(_Refuses(), factory)
+    agent_run = await coordinator.register_run(
+        uuid4(), "chat-1", "agent", None, "task-1"
+    )
     async with factory() as session, session.begin():
         session.add(
             AgentToolResult(
-                user_id=run.user_id,
+                user_id=agent_run.user_id,
                 interrupt_id="i-1",
                 task_id="task-1",
                 tool="shelf",
@@ -483,7 +503,14 @@ async def test_a_refused_answer_ends_the_run_with_its_task_and_drops_its_results
             )
         )
 
-    statuses = await _statuses(runner.continue_turn(run, "task-1", Answer(input="Yes")))
+    statuses = await _statuses(
+        _supervise(
+            runner,
+            coordinator,
+            agent_run,
+            hitl_message("chat-1", "task-1", Answer(input="Yes")),
+        )
+    )
 
     assert statuses == ["failed"]
     assert await _ended(factory) == (AgentRunStatus.FAILED, "task-1")
@@ -520,17 +547,26 @@ async def test_an_answer_the_harness_may_not_have_got_announces_its_task_once(
         async for event in events:
             if isinstance(event, ApprovalRequired):
                 rejection = Decisions(decisions=[Decision(type="reject")])
-                async for continued in runner.continue_events(
-                    run, event.task_id, rejection
+                async for continued in runner.follow(
+                    run, hitl_message(run.thread_id, event.task_id, rejection)
                 ):
                     yield continued
             else:
                 yield event
 
-    runner = _runner(harness, factory, dispatch=rejected)
-    started = await _statuses(await _start(runner))
-    run, _ = await runner.start_run(uuid4(), "chat-2", "agent", None, "task-1")
-    answered = await _statuses(runner.continue_turn(run, "task-1", Answer(input="Yes")))
+    runner, coordinator = _runner(harness, factory, dispatch=rejected)
+    started = await _statuses(await _start(runner, coordinator))
+    agent_run = await coordinator.register_run(
+        uuid4(), "chat-2", "agent", None, "task-1"
+    )
+    answered = await _statuses(
+        _supervise(
+            runner,
+            coordinator,
+            agent_run,
+            hitl_message("chat-2", "task-1", Answer(input="Yes")),
+        )
+    )
 
     assert started == [
         "started",
@@ -547,7 +583,7 @@ async def test_a_task_the_harness_lost_fails_the_run(factory):
     harness.subscribed = [[HarnessUnreachable("stream broke")]]
     harness.statuses = [None]
 
-    events = [e async for e in await _start(_runner(harness, factory))]
+    events = [e async for e in await _start(*_runner(harness, factory))]
 
     assert events[-1].startswith(
         'data: {"status":"failed","reason":"The assistant lost this reply.'
@@ -561,7 +597,7 @@ async def test_a_harness_gone_past_the_reconnect_window_abandons_the_run_and_sto
     harness.subscribed = [[HarnessUnreachable("stream broke")]]
     harness.statuses = [HarnessUnreachable("down")] * 1000
 
-    events = [e async for e in await _start(_runner(harness, factory))]
+    events = [e async for e in await _start(*_runner(harness, factory))]
 
     assert events[-1].startswith(
         'data: {"status":"failed","reason":"The assistant stopped responding.'
@@ -580,10 +616,12 @@ async def test_a_run_taken_over_is_followed_by_reaching_the_harness_again(
     harness.statuses = [
         TaskStatus(task_id="task-1", status_events=[Completed(reply="Done.")])
     ]
-    runner = _runner(harness, factory)
-    run, _ = await runner.start_run(uuid4(), "chat-1", "agent", None, "task-1")
+    runner, coordinator = _runner(harness, factory)
+    agent_run = await coordinator.register_run(
+        uuid4(), "chat-1", "agent", None, "task-1"
+    )
 
-    runner.take_over_turn(run)
+    _supervise(runner, coordinator, agent_run, None)
 
     assert await _statuses(await runner.reconnect_stream("chat-1", None)) == [
         "reconnecting",
@@ -592,3 +630,23 @@ async def test_a_run_taken_over_is_followed_by_reaching_the_harness_again(
     ]
     assert [kind for kind, _ in harness.sent] == ["status"]
     assert await _ended(factory) == (AgentRunStatus.COMPLETED, "task-1")
+
+
+async def test_a_run_taken_over_reaches_the_task_its_events_announced(factory):
+    harness = _Harness()
+    harness.statuses = [
+        TaskStatus(task_id="task-2", status_events=[Completed(reply="Done.")])
+    ]
+    runner, coordinator = _runner(harness, factory)
+    agent_run = await coordinator.register_run(uuid4(), "chat-1", "agent", None)
+    await sqlite_event_log(factory, SETTINGS).append(
+        agent_run.id, TaskStarted(task_id="task-2").model_dump(mode="json")
+    )
+
+    statuses = await _statuses(_supervise(runner, coordinator, agent_run, None))
+
+    assert statuses == ["started", "reconnecting", "reconnected", "completed"]
+    assert [
+        message["task_id"] for kind, message in harness.sent if kind == "status"
+    ] == ["task-2"]
+    assert await _ended(factory) == (AgentRunStatus.COMPLETED, "task-2")

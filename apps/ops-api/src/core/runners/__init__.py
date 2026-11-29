@@ -1,7 +1,6 @@
 from src.core.runners.agent_run_coordinator import AgentRunCoordinator
 from src.core.runners.agent_runner import AgentRunner
 from src.core.runners.enums import AgentRunStatus
-from src.core.runners.errors import RunLost
 from src.core.runners.event_log import RunEventLog
 from src.core.runners.models import AgentModelCall, AgentRun, AgentToolResult
 from src.core.runners.postgres_event_log import PostgresRunEventLog
@@ -20,7 +19,6 @@ __all__ = [
     "PostgresRunEventLog",
     "ReadTool",
     "RunEventLog",
-    "RunLost",
     "RunRepository",
     "Tool",
     "ToolError",

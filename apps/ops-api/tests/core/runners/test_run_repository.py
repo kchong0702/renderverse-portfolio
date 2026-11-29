@@ -74,7 +74,7 @@ async def test_a_thread_keeps_only_its_latest_run(
     assert other is None
 
 
-async def test_only_a_runs_owner_saves_its_task_and_end(
+async def test_only_a_runs_owner_saves_its_end(
     sessions: async_sessionmaker[AsyncSession], user_id: UUID
 ):
     run = await _create(sessions, user_id)
@@ -82,8 +82,6 @@ async def test_only_a_runs_owner_saves_its_task_and_end(
     async with sessions() as session, session.begin():
         repository = RunRepository(session)
         saved = [
-            await repository.update_task(run.id, "second", "task-2"),
-            await repository.update_task(run.id, "first", "task-1"),
             await repository.update_status(
                 run.id, "second", AgentRunStatus.FAILED, None
             ),
@@ -94,7 +92,7 @@ async def test_only_a_runs_owner_saves_its_task_and_end(
     async with sessions() as session:
         ended = await RunRepository(session).get_thread_run("chat-1")
 
-    assert saved == [False, True, False, True]
+    assert saved == [False, True]
     assert ended is not None
     assert (ended.status, ended.task_id) == (AgentRunStatus.COMPLETED, "task-1")
     assert ended.finished_at is not None

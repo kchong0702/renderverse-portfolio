@@ -332,7 +332,7 @@ async def test_an_answer_keeps_the_abandoned_runs_answer_first(app, client, harn
     thread = await thread_of(client)
     me = (await client.get(f"{PREFIX}/me")).json()
     container = app.state.container
-    run, _ = await container.agent_runner().start_run(
+    run = await container.run_coordinator().register_run(
         UUID(me["id"]), thread, "career-director", None, "task-1"
     )
     async with app.state.session_factory() as session, session.begin():

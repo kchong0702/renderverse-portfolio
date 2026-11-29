@@ -28,11 +28,13 @@ router = APIRouter(prefix="/assistant", tags=["assistant"])
 def assistant_service(
     session: AsyncSession, container: "Container"
 ) -> AssistantService:
-    """The assistant service on the session, its runner from the container"""
+    """The assistant service on the session, its runner and coordinator from the
+    container"""
     return AssistantService(
         session,
         container.session_factory(),
         container.agent_runner(),
+        container.run_coordinator(),
         container.ezcareer(),
         document_service(session, container),
         ProfileService(session),

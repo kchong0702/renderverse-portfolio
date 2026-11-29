@@ -37,13 +37,13 @@ class AgentRun(UserScopedMixin, AuditMixin, Base):
     """The model each message of the run asks for; None leaves it to the harness"""
 
     task_id: Mapped[str | None] = mapped_column(String(100))
-    """The A2A task the run started or resumed; None until it starts"""
+    """The A2A task the run answers, if any, then the one it ran once it ends"""
 
     status: Mapped[AgentRunStatus] = mapped_column(EnumString(AgentRunStatus))
     """Where the run stands"""
 
     owner: Mapped[str | None] = mapped_column(Text)
-    """The process that writes the run, one id per process start"""
+    """The process running the run, one id per process start"""
 
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """When the owner last showed it was alive, on the database clock"""

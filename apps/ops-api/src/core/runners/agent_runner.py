@@ -1,16 +1,13 @@
 from __future__ import annotations
 
 import asyncio
-import secrets
 from collections.abc import AsyncIterator, Callable
 from contextlib import suppress
 from datetime import timedelta
-from uuid import UUID
 
 from fastapi.sse import format_sse_event
 from pydantic import BaseModel
 from pydantic_core import to_json
-from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from tenacity import (
     AsyncRetrying,
@@ -20,10 +17,8 @@ from tenacity import (
 )
 
 from src.clients.ezcareer import (
-    Answer,
     Cancelled,
     Completed,
-    Decisions,
     EzcareerClient,
     Failed,
     HarnessUnreachable,
@@ -31,10 +26,8 @@ from src.clients.ezcareer import (
     Reconnected,
     Reconnecting,
     RunEvent,
-    RunMetadata,
     TaskStarted,
     ToolsRequested,
-    hitl_message,
     tool_results_message,
 )
 from src.core.config import EzcareerSettings
@@ -45,7 +38,6 @@ from src.core.exceptions import (
     ServiceUnavailable,
 )
 from src.core.logging import get_logger
-from src.core.runners.agent_run_coordinator import AgentRunCoordinator
 from src.core.runners.enums import AgentRunStatus
 from src.core.runners.errors import HarnessGivenUp
 from src.core.runners.event_log import RunEventLog
@@ -64,7 +56,6 @@ class AgentRunner:
         tools: ToolExecutor,
         sessions: async_sessionmaker[AsyncSession],
         event_log: RunEventLog,
-        coordinator: AgentRunCoordinator,
         settings: EzcareerSettings,
         dispatch: Callable[
             [
@@ -90,9 +81,6 @@ class AgentRunner:
         self._event_log = event_log
         """Where each run's events are kept"""
 
-        self._coordinator = coordinator
-        """What writes the runs this process owns"""
-
         self._settings = settings
         """The retry hint each stream starts with and how a run reaches the harness
         again"""
@@ -101,7 +89,7 @@ class AgentRunner:
         """Routes each harness event of a turn to the feature handling it and returns
         the events to keep"""
 
-    async def _resolve_abandoned_run(
+    async def resolve_abandoned_run(
         self, thread_id: str
     ) -> tuple[AgentRun, AsyncIterator[RunEvent]] | None:
         """The run ops-api gave up following on the thread and the events its task
@@ -149,39 +137,6 @@ class AgentRunner:
                 yield event
 
         return run, ended()
-
-    async def start_run(
-        self,
-        user_id: UUID,
-        thread_id: str,
-        agent: str,
-        run_metadata: RunMetadata | None,
-        task_id: str | None = None,
-    ) -> tuple[AgentRun, tuple[AgentRun, AsyncIterator[RunEvent]] | None]:
-        """A new run of the user's agent on the thread, following task_id if given,
-        once its abandoned run is resolved, with that run's last events"""
-        abandoned = await self._resolve_abandoned_run(thread_id)
-        async with self._sessions() as session, session.begin():
-            repository = RunRepository(session)
-            await repository.lock_thread(thread_id)
-            current = await repository.get_thread_run(thread_id)
-            if current is not None and current.status == AgentRunStatus.RUNNING:
-                raise Conflict("Wait for the current reply to finish")
-            await repository.delete_thread_runs(thread_id)
-            run = await repository.create(
-                AgentRun(
-                    id=secrets.token_hex(8),
-                    user_id=user_id,
-                    thread_id=thread_id,
-                    agent=agent,
-                    run_metadata=run_metadata,
-                    task_id=task_id,
-                    status=AgentRunStatus.RUNNING,
-                    owner=self._coordinator.owner,
-                    heartbeat_at=func.now(),
-                )
-            )
-        return run, abandoned
 
     async def _tool_results_message(
         self, run: AgentRun, requested: ToolsRequested
@@ -315,64 +270,51 @@ class AgentRunner:
                 retry=self._settings.stream_retry_ms if seq == 1 else None,
             ).decode()
 
-    def continue_events(
-        self, run: AgentRun, task_id: str, answer: Answer | Decisions
-    ) -> AsyncIterator[RunEvent]:
-        """The rest of a paused task's events once it has the user's answer or
-        decisions, announcing the task again"""
-        return self._turn_events(
-            run, hitl_message(run.thread_id, task_id, answer), None
-        )
+    def follow(self, agent_run: AgentRun, message: Message) -> AsyncIterator[RunEvent]:
+        """The events of sending message and following its task to its end"""
+        return self._turn_events(agent_run, message, None)
 
-    def start_turn(self, run: AgentRun, message: Message) -> AsyncIterator[str]:
-        """Write the turn the user's message starts in the background and stream it"""
-        self._coordinator.start(
-            run,
-            self._dispatch(
-                self._sessions, self, run, self._turn_events(run, message, None)
-            ),
-        )
-        return self._read(run.id, 0)
+    async def run(
+        self, agent_run: AgentRun, message: Message | None
+    ) -> tuple[AgentRunStatus, str | None]:
+        """Send message and follow its task, or carry on the task the run announced
+        when None, keeping its events; how it ended and the task it ran"""
+        task_id = agent_run.task_id
+        try:
+            if message is None:
+                started = await self._event_log.get_last(agent_run.id, "started")
+                task_id = started["task_id"] if started else task_id
+                events = self._reconnect(agent_run, task_id, announced=task_id)
+            else:
+                events = self.follow(agent_run, message)
+            last = None
+            async for event in self._dispatch(self._sessions, self, agent_run, events):
+                if isinstance(event, TaskStarted):
+                    task_id = event.task_id
+                await self._event_log.append(
+                    agent_run.id, event.model_dump(mode="json")
+                )
+                last = event
+            match last:
+                case Completed():
+                    status = AgentRunStatus.COMPLETED
+                case Cancelled():
+                    status = AgentRunStatus.CANCELLED
+                case Failed() | None:
+                    status = AgentRunStatus.FAILED
+                case _:
+                    status = AgentRunStatus.INPUT_REQUIRED
+        except HarnessGivenUp:
+            status = AgentRunStatus.ABANDONED
+        except Exception:
+            logger.exception("run_failed", run_id=agent_run.id)
+            status = AgentRunStatus.FAILED
+        return status, task_id
 
-    def continue_turn(
-        self, run: AgentRun, task_id: str, answer: Answer | Decisions
-    ) -> AsyncIterator[str]:
-        """Write the rest of the turn paused on task_id once it has the user's answer
-        or decisions in the background and stream it"""
-        self._coordinator.start(
-            run,
-            self._dispatch(
-                self._sessions, self, run, self.continue_events(run, task_id, answer)
-            ),
-        )
-        return self._read(run.id, 0)
-
-    def take_over_turn(self, run: AgentRun) -> None:
-        """Carry on the turn of a run a dead process left, which announced its task,
-        starting by reaching the harness again"""
-        self._coordinator.start(
-            run,
-            self._dispatch(
-                self._sessions,
-                self,
-                run,
-                self._reconnect(run, run.task_id, announced=run.task_id),
-            ),
-        )
-
-    async def run(self) -> None:
-        """Keep this process's runs alive and take over dead processes' until
-        cancelled"""
-        await self._coordinator.run(self.take_over_turn)
-
-    async def fail_run(self, run: AgentRun) -> None:
-        """End a run whose turn never started as failed and stop its readers"""
-        async with self._sessions() as session, session.begin():
-            saved = await RunRepository(session).update_status(
-                run.id, self._coordinator.owner, AgentRunStatus.FAILED, None
-            )
-        if saved:
-            await self._event_log.end(run.id)
+    def stream(self, run_id: str) -> AsyncIterator[str]:
+        """The run's events from its first as server-sent events, then each new one
+        until it ends"""
+        return self._read(run_id, 0)
 
     async def reconnect_stream(
         self, thread_id: str, last_event_id: str | None

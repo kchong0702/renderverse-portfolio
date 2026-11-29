@@ -59,7 +59,7 @@ def create_app(container: Container | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        running = asyncio.create_task(container.agent_runner().run())
+        running = asyncio.create_task(container.run_coordinator().run())
         yield
         running.cancel()
         with suppress(asyncio.CancelledError):

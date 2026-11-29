@@ -1,21 +1,22 @@
 import asyncio
-from collections.abc import AsyncIterator
 from datetime import timedelta
+from typing import cast
 from uuid import UUID, uuid4
 
 import pytest
-from pydantic import BaseModel
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from src.clients.ezcareer import Completed, TaskStarted
+from src.clients.ezcareer import Completed, Message
 from src.core.config import EzcareerSettings
 from src.core.runners import (
     AgentRun,
     AgentRunCoordinator,
+    AgentRunner,
     AgentRunStatus,
     AgentToolResult,
     PostgresRunEventLog,
+    RunEventLog,
     RunRepository,
 )
 from src.db.session import create_session_factory
@@ -68,30 +69,48 @@ async def _take_over(sessions: async_sessionmaker[AsyncSession], run_id: str) ->
 
 class _Hangs:
     def __init__(self):
-        """A turn whose task never ends, noting when its writer stops following it"""
+        """A run that never ends, noting when it is stopped, and each run taken over,
+        which hangs too"""
         self.stopped = False
+        self.taken: list[str] = []
 
-    async def events(self) -> AsyncIterator[BaseModel]:
+    async def run(
+        self, agent_run: AgentRun, message: Message | None = None
+    ) -> tuple[AgentRunStatus, str | None]:
+        """Note a taken-over run, then hang until cancelled, noting the stop"""
+        if message is None:
+            self.taken.append(agent_run.id)
         try:
             await asyncio.Event().wait()
         finally:
             self.stopped = True
-        yield Completed(reply="never")
+        return AgentRunStatus.COMPLETED, None
 
 
-def _ignore(run: AgentRun) -> None:
-    """Takes over nothing"""
+def _coordinator(
+    sessions: async_sessionmaker[AsyncSession],
+    log: RunEventLog,
+    runner: object = None,
+) -> AgentRunCoordinator:
+    """A coordinator taking runs over with runner"""
+    return AgentRunCoordinator(sessions, log, cast(AgentRunner, runner), SETTINGS)
+
+
+async def _completes(
+    log: RunEventLog, agent_run: AgentRun
+) -> tuple[AgentRunStatus, str | None]:
+    """A run that keeps its one event and completes"""
+    await log.append(agent_run.id, Completed(reply="Done.").model_dump(mode="json"))
+    return AgentRunStatus.COMPLETED, None
 
 
 async def test_closing_hands_each_running_turn_over_unfinished(
     factory: async_sessionmaker[AsyncSession],
 ):
-    coordinator = AgentRunCoordinator(
-        factory, sqlite_event_log(factory, SETTINGS), SETTINGS
-    )
+    coordinator = _coordinator(factory, sqlite_event_log(factory, SETTINGS))
     run = await _create(factory, coordinator.owner)
     turn = _Hangs()
-    coordinator.start(run, turn.events())
+    coordinator.supervise(run, asyncio.create_task(turn.run(run)))
     await asyncio.sleep(0.05)
 
     await coordinator.aclose()
@@ -107,13 +126,10 @@ async def test_closing_right_after_a_turn_starts_hands_it_over_unwritten(
     factory: async_sessionmaker[AsyncSession],
 ):
     log = sqlite_event_log(factory, SETTINGS)
-    coordinator = AgentRunCoordinator(factory, log, SETTINGS)
+    coordinator = _coordinator(factory, log)
     run = await _create(factory, coordinator.owner)
 
-    async def events() -> AsyncIterator[BaseModel]:
-        yield Completed(reply="Done.")
-
-    coordinator.start(run, events())
+    coordinator.supervise(run, asyncio.create_task(_completes(log, run)))
     await coordinator.aclose()
     await asyncio.sleep(0.05)
 
@@ -136,13 +152,10 @@ async def test_closing_waits_for_a_run_still_saving_its_end(
             ended.append(run_id)
 
     log = _SlowEnd(factory, SETTINGS)
-    coordinator = AgentRunCoordinator(factory, log, SETTINGS)
+    coordinator = _coordinator(factory, log)
     run = await _create(factory, coordinator.owner)
 
-    async def events() -> AsyncIterator[BaseModel]:
-        yield Completed(reply="Done.")
-
-    coordinator.start(run, events())
+    coordinator.supervise(run, asyncio.create_task(_completes(log, run)))
     [event async for event in log.read(run.id, 0)]
 
     await coordinator.aclose()
@@ -153,13 +166,11 @@ async def test_closing_waits_for_a_run_still_saving_its_end(
 async def test_a_run_another_process_took_over_stops_here_without_finishing(
     factory: async_sessionmaker[AsyncSession],
 ):
-    coordinator = AgentRunCoordinator(
-        factory, sqlite_event_log(factory, SETTINGS), SETTINGS
-    )
+    coordinator = _coordinator(factory, sqlite_event_log(factory, SETTINGS))
     run = await _create(factory, coordinator.owner)
     turn = _Hangs()
-    coordinator.start(run, turn.events())
-    coordinating = asyncio.create_task(coordinator.run(_ignore))
+    coordinator.supervise(run, asyncio.create_task(turn.run(run)))
+    coordinating = asyncio.create_task(coordinator.run())
     await asyncio.sleep(0.05)
     assert not turn.stopped
 
@@ -172,47 +183,22 @@ async def test_a_run_another_process_took_over_stops_here_without_finishing(
         AgentRunStatus.RUNNING,
     )
     coordinating.cancel()
+    await asyncio.gather(coordinating, return_exceptions=True)
     await coordinator.aclose()
 
 
-async def test_a_task_refused_as_taken_over_stops_the_run_here_without_finishing(
+async def test_a_run_lost_before_it_ends_keeps_its_task_results(
     factory: async_sessionmaker[AsyncSession],
 ):
-    log = sqlite_event_log(factory, SETTINGS)
-    coordinator = AgentRunCoordinator(factory, log, SETTINGS)
-    run = await _create(factory, coordinator.owner)
-
-    async def events() -> AsyncIterator[BaseModel]:
-        await _take_over(factory, run.id)
-        yield TaskStarted(task_id="task-1")
-        yield Completed(reply="Done.")
-
-    coordinator.start(run, events())
-    await asyncio.sleep(0.05)
-
-    assert await log.get_last(run.id) is None
-    assert await _owner_and_status(factory, run.id) == (
-        "elsewhere",
-        AgentRunStatus.RUNNING,
-    )
-    await coordinator.aclose()
-
-
-async def test_a_writer_whose_run_was_taken_over_keeps_its_task_results(
-    factory: async_sessionmaker[AsyncSession],
-):
-    coordinator = AgentRunCoordinator(
-        factory, sqlite_event_log(factory, SETTINGS), SETTINGS
-    )
+    coordinator = _coordinator(factory, sqlite_event_log(factory, SETTINGS))
     run = await _create(factory, coordinator.owner)
     taken_over = asyncio.Event()
 
-    async def events() -> AsyncIterator[BaseModel]:
-        yield TaskStarted(task_id="task-1")
+    async def completes() -> tuple[AgentRunStatus, str | None]:
         await taken_over.wait()
-        yield Completed(reply="Done.")
+        return AgentRunStatus.COMPLETED, "task-1"
 
-    coordinator.start(run, events())
+    coordinator.supervise(run, asyncio.create_task(completes()))
     await asyncio.sleep(0.05)
     async with factory() as session, session.begin():
         session.add(
@@ -239,25 +225,27 @@ async def test_a_writer_whose_run_was_taken_over_keeps_its_task_results(
 
 @pytest.mark.postgres
 @pytest.mark.skipif(not DATABASE_URL, reason="OPS_API_TEST_DATABASE_URL is not set")
-async def test_a_sweep_hands_each_run_of_a_dead_process_to_take_over(
+async def test_a_sweep_carries_each_run_of_a_dead_process_on_here(
     engine: AsyncEngine, postgres_user: UUID
 ):
     sessions = create_session_factory(engine)
     log = postgres_event_log(engine, SETTINGS)
-    coordinator = AgentRunCoordinator(sessions, log, SETTINGS)
+    runner = _Hangs()
+    coordinator = _coordinator(sessions, log, runner)
     run = await _create(sessions, "dead", postgres_user)
-    taken: list[str] = []
-    await coordinator.sweep(lambda run: taken.append(run.id))
+    await coordinator.sweep()
     async with sessions() as session, session.begin():
         await RunRepository(session).update_heartbeats(
             "dead", behind=timedelta(hours=1)
         )
 
-    await coordinator.sweep(lambda run: taken.append(run.id))
+    await coordinator.sweep()
+    await asyncio.sleep(0.05)
 
-    assert taken == [run.id]
+    assert runner.taken == [run.id]
     assert await _owner_and_status(sessions, run.id) == (
         coordinator.owner,
         AgentRunStatus.RUNNING,
     )
+    await coordinator.aclose()
     await log.aclose()

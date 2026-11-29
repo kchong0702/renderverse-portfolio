@@ -16,8 +16,10 @@ class RunEventLog(Protocol):
         """Seq and event after seq `after`, clamped to the last, then new ones until end,
         or until the run is no longer running when end never came"""
 
-    async def get_last(self, run_id: str) -> dict[str, Any] | None:
-        """The run's last event, or None before its first"""
+    async def get_last(
+        self, run_id: str, status: str | None = None
+    ) -> dict[str, Any] | None:
+        """The run's last event, or its last with that status; None when there is none"""
 
     async def aclose(self) -> None:
         """Release what this process's log holds open"""

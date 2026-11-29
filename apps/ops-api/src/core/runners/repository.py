@@ -27,17 +27,6 @@ class RunRepository(Repository):
             delete(AgentRun).where(AgentRun.thread_id == thread_id)
         )
 
-    async def update_task(self, run_id: str, owner: str, task_id: str) -> bool:
-        """Set the A2A task the run follows; False when owner no longer owns it"""
-        return (
-            await self._session.scalar(
-                update(AgentRun)
-                .where(AgentRun.id == run_id, AgentRun.owner == owner)
-                .values(task_id=task_id)
-                .returning(AgentRun.id)
-            )
-        ) is not None
-
     async def update_status(
         self, run_id: str, owner: str, status: AgentRunStatus, task_id: str | None
     ) -> bool:

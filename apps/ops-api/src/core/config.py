@@ -331,7 +331,7 @@ class EzcareerSettings(BaseModel):
     """How long a new turn waits for a task ops-api gave up following to stop"""
 
     heartbeat_seconds: float = Field(default=10, gt=0)
-    """How often a process marks the runs it writes as still its own"""
+    """How often a process marks the runs it owns as alive"""
 
     dead_after_seconds: float = Field(default=30, gt=0)
     """How long a run's process may miss its heartbeats before another takes it over"""

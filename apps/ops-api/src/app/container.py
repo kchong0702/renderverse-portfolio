@@ -107,20 +107,20 @@ class Container(containers.DeclarativeContainer):
         WorkflowRunner, ezcareer=ezcareer, tools=tools
     )
 
-    run_coordinator = providers.Singleton(
-        AgentRunCoordinator,
-        sessions=session_factory,
-        event_log=run_event_log,
-        settings=settings.provided.ezcareer,
-    )
-
     agent_runner = providers.Singleton(
         AgentRunner,
         ezcareer=ezcareer,
         tools=tools,
         sessions=session_factory,
         event_log=run_event_log,
-        coordinator=run_coordinator,
         settings=settings.provided.ezcareer,
         dispatch=providers.Object(dispatch_turn_events),
+    )
+
+    run_coordinator = providers.Singleton(
+        AgentRunCoordinator,
+        sessions=session_factory,
+        event_log=run_event_log,
+        runner=agent_runner,
+        settings=settings.provided.ezcareer,
     )

@@ -95,6 +95,29 @@ async def test_events_are_numbered_in_order_and_read_from_any_point(
     assert await log.get_last(empty) is None
 
 
+async def test_the_last_event_with_a_status_is_found(
+    open_log: Callable[[], RunEventLog],
+    sessions: async_sessionmaker[AsyncSession],
+    postgres_user: UUID,
+):
+    log = open_log()
+    run_id = await _start(sessions, postgres_user)
+    for event in (
+        {"status": "started", "task_id": "task-1"},
+        {"status": "text"},
+        {"status": "started", "task_id": "task-2"},
+        {"status": "text"},
+    ):
+        await log.append(run_id, event)
+
+    assert await log.get_last(run_id, "started") == {
+        "status": "started",
+        "task_id": "task-2",
+    }
+    assert await log.get_last(run_id) == {"status": "text"}
+    assert await log.get_last(run_id, "completed") is None
+
+
 async def test_a_reader_follows_new_events_until_the_run_ends(
     open_log: Callable[[], RunEventLog],
     sessions: async_sessionmaker[AsyncSession],
