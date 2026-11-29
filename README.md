@@ -128,7 +128,7 @@ Ops runs from images too. [apps/ops-api/Dockerfile](apps/ops-api/Dockerfile) bui
 docker compose run --rm --no-deps ops-api alembic upgrade head
 ```
 
-`pnpm run build` tags the images `<name>:dev`, which `pnpm run start` runs without building. To run other images, such as ones from GHCR, set the image variables in [infra/deploy/README.md](infra/deploy/README.md#compose-image-variables). Containers publish their ports on `127.0.0.1` only, for a Cloudflare Tunnel to reach.
+`docker compose --profile dev build` builds every image as `<name>:dev`, which `pnpm run start` then runs without building. To run other images, such as ones from GHCR, set the image variables in [infra/deploy/README.md](infra/deploy/README.md#compose-image-variables). Containers publish their ports on `127.0.0.1` only, for a Cloudflare Tunnel to reach.
 
 ## Ops
 

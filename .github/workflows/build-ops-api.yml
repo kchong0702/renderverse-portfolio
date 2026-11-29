@@ -12,6 +12,10 @@ on:
       - .github/workflows/_build-image.yml
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     permissions:
