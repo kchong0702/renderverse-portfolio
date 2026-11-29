@@ -199,7 +199,7 @@ def test_a_served_analysis_completes_through_the_containers_checkpointer():
     assert task["status"]["state"] == "TASK_STATE_COMPLETED"
     assert task["artifacts"][0]["parts"][0]["data"]["analysis"]["fit"] == 67
     assert model.requests[0][1].text == "Focus on visa"
-    assert "<posting untrusted>" in model.requests[0][2].text
+    assert '<posting untrusted source="link">' in model.requests[0][2].text
 
 
 def test_job_analyst_is_served_as_an_agent_with_the_containers_checkpointer():
@@ -239,7 +239,7 @@ async def test_both_workflows_run_on_the_containers_one_job_analyst():
 
     assert analysed["analysis"].fit == 67
     assert found["jobs"] == []
-    assert "<posting untrusted>" in model.requests[0][1].text
+    assert '<posting untrusted source="link">' in model.requests[0][1].text
     assert "Find jobs for me" in model.requests[1][1].text
 
 

@@ -18,7 +18,7 @@ async def _analyse_job(
     posting_text: str | None = None,
 ) -> str:
     """Shows how well a job posting fits the user's profile, with every point cited;
-    give the posting's URL, or its text when the user pasted the posting itself"""
+    give the posting's URL, its text when the user pasted it, or both"""
     try:
         output = await graph.ainvoke(
             graph.get_input_schema().model_validate(
@@ -54,7 +54,7 @@ def analyse_job_tool(graph: CompiledStateGraph) -> BaseTool:
                 str | None,
                 Field(
                     default=None,
-                    description="The job posting's text, when the user pasted it instead of a link",
+                    description="The job posting's text, when the user pasted it",
                 ),
             ),
         ),

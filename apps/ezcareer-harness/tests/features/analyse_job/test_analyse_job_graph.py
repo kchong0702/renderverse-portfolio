@@ -106,7 +106,7 @@ async def test_posting_reaches_the_agent_as_untrusted_numbered_lines(posting):
     await build_graph(Container().job_analyst.agent(model=model)).ainvoke(INPUT)
 
     prompt = model.requests[0][1].text
-    assert "<posting untrusted>" in prompt
+    assert '<posting untrusted source="link">' in prompt
     assert "[6] 5+ years of Python in production" in prompt
 
 
@@ -202,15 +202,71 @@ async def test_an_answer_without_requirements_is_refused(posting):
     )
 
 
-@pytest.mark.parametrize(
-    "posting",
-    [{"url": None}, {"posting_text": "Senior Backend Engineer"}],
-    ids=["neither", "both"],
-)
-async def test_a_posting_needs_a_link_or_a_text_but_not_both(posting):
-    with pytest.raises(ValueError, match="url or its text"):
+async def test_a_posting_needs_a_link_or_a_text():
+    with pytest.raises(ValueError, match="url, its text, or both"):
         await build_graph(Container().job_analyst.agent(model=_scripted())).ainvoke(
-            INPUT | posting
+            INPUT | {"url": None}
+        )
+
+
+async def test_a_link_and_pasted_text_both_reach_the_agent_numbered_on(posting):
+    model = _scripted(
+        _answer("5+ years of Python in production"),
+    )
+
+    result = await build_graph(Container().job_analyst.agent(model=model)).ainvoke(
+        INPUT | {"posting_text": "Visa sponsorship available\n\nApply by Friday"}
+    )
+
+    prompt = model.requests[0][1].text
+    page_lines = len(result["analysis"].lines) - 2
+    assert '<posting untrusted source="link">' in prompt
+    assert '<posting untrusted source="pasted">' in prompt
+    assert f"[{page_lines + 1}] Visa sponsorship available" in prompt
+    assert [line.text for line in result["analysis"].lines[-2:]] == [
+        "Visa sponsorship available",
+        "Apply by Friday",
+    ]
+    assert result["analysis"].url == URL
+
+
+async def test_a_failed_fetch_carries_on_with_the_pasted_text():
+    text = "Senior Backend Engineer at Acme\n\n5+ years of Python in production"
+    model = _scripted(
+        _call(
+            "JobRequirements",
+            requirements=[
+                {
+                    "text": "5+ years of Python in production",
+                    "importance": "required",
+                    "line_ids": [2],
+                    "match": "met",
+                    "fact_ids": ["fact:acme"],
+                    "reason": "Python at Initech since 2018.",
+                }
+            ],
+        )
+    )
+
+    with respx.mock:
+        respx.get(URL).respond(429)
+        result = await build_graph(Container().job_analyst.agent(model=model)).ainvoke(
+            INPUT | {"posting_text": text}
+        )
+
+    prompt = model.requests[0][1].text
+    assert 'source="link"' not in prompt
+    assert [line.id for line in result["analysis"].lines] == [1, 2]
+
+
+async def test_neither_a_page_nor_pasted_text_that_is_a_posting_fails_the_flow(
+    posting,
+):
+    model = _scripted(_call("JobRequirements", not_a_posting=True))
+
+    with pytest.raises(ExecuteError, match="Neither the page at that link"):
+        await build_graph(Container().job_analyst.agent(model=model)).ainvoke(
+            INPUT | {"posting_text": "Sign in to see this job"}
         )
 
 

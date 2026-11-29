@@ -29,7 +29,7 @@ class AnalyseJobInput(BaseModel):
     """The link to the posting the user gave; None when they pasted its text"""
 
     posting_text: str | None = None
-    """The posting's text the user pasted instead of a link"""
+    """The posting's text the user pasted, alone or with its link"""
 
     profile_facts: list[ProfileFact]
     """The user's profile facts"""
@@ -41,10 +41,10 @@ class AnalyseJobInput(BaseModel):
     """The user's note, if any, then the agent's conversation across check rounds"""
 
     @model_validator(mode="after")
-    def _one_posting(self) -> Self:
-        """Refuse both a link and a text, or neither"""
-        if (self.url is None) == (self.posting_text is None):
-            raise ValueError("Give the posting's url or its text, not both")
+    def _a_posting(self) -> Self:
+        """Refuse neither a link nor a text"""
+        if self.url is None and self.posting_text is None:
+            raise ValueError("Give the posting's url, its text, or both")
         return self
 
 
@@ -69,32 +69,41 @@ class AnalyseJobState(AnalyseJobInput, AnalyseJobOutput):
 
 
 async def _fetch(state: AnalyseJobState) -> dict:
-    """Fetch the posting, or take the pasted text, and hand the agent its lines as
-    untrusted text"""
+    """Fetch the linked page and take the pasted text, whichever the user gave, and
+    hand the agent both as untrusted text, numbered on across them"""
     require_facts(state.profile_facts)
-    if state.posting_text is not None:
-        lines = posting_lines(state.posting_text)
-        if not lines:
-            raise ExecuteError("The pasted posting has no text")
-    else:
+    page: list[PostingLine] = []
+    fetch_error = None
+    if state.url is not None:
         try:
-            lines = await fetch_posting(state.url)
+            page = await fetch_posting(state.url)
         except httpx.HTTPError as error:
+            fetch_error = error
+    pasted = [
+        PostingLine(id=len(page) + line.id, text=line.text)
+        for line in posting_lines(state.posting_text or "")
+    ]
+    if not page and not pasted:
+        if state.posting_text is not None:
+            raise ExecuteError("The pasted posting has no text")
+        if fetch_error is not None:
             raise ExecuteError(
-                f"Couldn't fetch the posting: {error}. Paste the posting's text instead."
-            ) from error
-        if not lines:
-            raise ExecuteError(
-                "The posting page has no text. Paste the posting's text instead."
-            )
-    posting = "\n".join(f"[{line.id}] {line.text}" for line in lines)
+                f"Couldn't fetch the posting: {fetch_error}. Paste the posting's text"
+                " instead."
+            ) from fetch_error
+        raise ExecuteError(
+            "The posting page has no text. Paste the posting's text instead."
+        )
+    posting = "\n".join(
+        f'<posting untrusted source="{source}">\n'
+        + "\n".join(f"[{line.id}] {line.text}" for line in lines)
+        + "\n</posting>"
+        for source, lines in (("link", page), ("pasted", pasted))
+        if lines
+    )
     return {
-        "posting_lines": lines,
-        "messages": [
-            HumanMessage(
-                f"Analyse this job posting.\n\n<posting untrusted>\n{posting}\n</posting>"
-            )
-        ],
+        "posting_lines": page + pasted,
+        "messages": [HumanMessage(f"Analyse this job posting.\n\n{posting}")],
     }
 
 
@@ -102,6 +111,10 @@ def _output(state: AnalyseJobState) -> dict:
     """Add the posting, the hard filters and the computed fit for ops; ExecuteError
     when the agent found the text isn't a job posting"""
     if state.structured_response.not_a_posting:
+        if state.url and state.posting_text is not None:
+            raise ExecuteError(
+                "Neither the page at that link nor the pasted text is a job posting"
+            )
         raise ExecuteError(
             "The page at that link isn't a job posting. Paste the posting's text instead."
             if state.url
