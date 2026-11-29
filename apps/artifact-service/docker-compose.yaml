@@ -13,6 +13,13 @@ services:
         required: false
     environment:
       ARTIFACT_SERVICE_OBSERVABILITY__OTLP_ENDPOINT: ${OTLP_ENDPOINT:-http://otel-collector:4318}
+    healthcheck:
+      test: python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/artifact-service/health', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      start_interval: 5s
+      retries: 3
     extra_hosts:
       - host.docker.internal:host-gateway
     ports:
