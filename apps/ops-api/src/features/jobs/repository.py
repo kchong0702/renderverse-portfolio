@@ -13,7 +13,7 @@ from src.features.jobs.schemas import JobSearch
 
 
 class JobRepository(Repository):
-    async def jobs(self, user_id: UUID) -> Sequence[Job]:
+    async def list_jobs(self, user_id: UUID) -> Sequence[Job]:
         """The user's jobs, best fit first; unanalysed ones last, newest posting first"""
         return (
             await self._session.scalars(
@@ -27,13 +27,13 @@ class JobRepository(Repository):
             )
         ).all()
 
-    async def job_at_source(self, user_id: UUID, external_id: str) -> Job | None:
+    async def get_job_at_source(self, user_id: UUID, external_id: str) -> Job | None:
         """The user's job with this id at its source, if stored"""
         return await self._session.scalar(
             select(Job).where(Job.user_id == user_id, Job.external_id == external_id)
         )
 
-    async def latest_run(self, user_id: UUID) -> JobRun | None:
+    async def get_latest_run(self, user_id: UUID) -> JobRun | None:
         """The user's most recently queued run, if any"""
         return await self._session.scalar(
             select(JobRun)
@@ -42,7 +42,7 @@ class JobRepository(Repository):
             .limit(1)
         )
 
-    async def running(self, user_id: UUID) -> bool:
+    async def has_running_run(self, user_id: UUID) -> bool:
         """Whether a worker is running one of the user's runs"""
         return bool(
             await self._session.scalar(
@@ -54,7 +54,7 @@ class JobRepository(Repository):
             )
         )
 
-    async def queue_run(
+    async def create_queued_run(
         self,
         user_id: UUID,
         trigger: RunTrigger,
@@ -66,7 +66,7 @@ class JobRepository(Repository):
             run = JobRun(user_id=user_id, trigger=trigger, search=search)
             if run_after is not None:
                 run.run_after = run_after
-            return await self.add(run)
+            return await self.create(run)
 
 
 __all__ = ["JobRepository"]

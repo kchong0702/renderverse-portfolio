@@ -36,7 +36,7 @@ async def applications(
     """The user's applications to the company asked, counted by stage, and those at
     the stage asked, on a session of its own"""
     async for session in session_scope(factory):
-        settings = await SettingsRepository(session).get(user_id)
+        settings = await SettingsRepository(session).get_user_settings(user_id)
         timezone = (settings.timezone if settings else None) or "UTC"
         found = [
             read

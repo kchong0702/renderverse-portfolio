@@ -213,6 +213,19 @@ async def test_an_unreadable_jsearch_key_does_not_stop_an_import(app, client, ha
     assert "metadata" not in a2a_sent(harness)[0]["params"]
 
 
+async def test_an_import_resume_reply_ops_cannot_read_queues_the_import_again(
+    app, client, harness
+):
+    queued = await _import(
+        app, client, harness, a2a_task("COMPLETED", artifact_parts=[{"data": {}}])
+    )
+
+    assert (queued["status"], queued["error"]) == (
+        "queued",
+        "ezcareer-harness did not answer import-resume; try again later",
+    )
+
+
 async def test_an_unreachable_harness_queues_the_import_again(app, client, harness):
     harness.down = True
 

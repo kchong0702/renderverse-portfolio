@@ -304,6 +304,23 @@ async def test_a_failed_search_fails_the_run_with_its_reason_and_stores_nothing(
     assert len(harness.received) == 1
 
 
+async def test_a_find_jobs_reply_ops_cannot_read_queues_the_run_again(
+    app, client, harness
+):
+    harness.outcomes = [
+        a2a_task("COMPLETED", artifact_parts=[{"data": {"jobs": "none"}}])
+    ]
+
+    await _find(client)
+    await work(app)
+
+    queued = await _latest(client)
+    assert (queued["status"], queued["error"]) == (
+        "queued",
+        "ezcareer-harness did not answer find-jobs; try again later",
+    )
+
+
 async def test_an_unreachable_harness_queues_the_run_again(app, client, harness):
     harness.down = True
 

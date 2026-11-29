@@ -53,13 +53,13 @@ async def update_settings(
     request: Request,
 ) -> SettingsRead:
     """Change some of the signed-in user's settings"""
-    return await service.update(user.id, patch, request.app.state.runner.models)
+    return await service.update(user.id, patch, request.app.state.ezcareer.models)
 
 
 @router.get("/models")
 async def read_models(_: CurrentUserDep, request: Request) -> ModelCatalog:
     """The models the user can pick, from ezcareer-harness"""
-    return await request.app.state.runner.models()
+    return await request.app.state.ezcareer.models()
 
 
 @router.put("/connections/jsearch")

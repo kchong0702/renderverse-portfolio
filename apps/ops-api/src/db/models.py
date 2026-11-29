@@ -1,6 +1,13 @@
+from src.adapters.event_streams.run_event_stream.models import AgentEvent
 from src.core.auth.models import AuthIdentity, AuthSession, SignInAttempts, User
-from src.core.stores import AgentEvent, AgentRun
+from src.core.runners.models import AgentModelCall, AgentRun, AgentToolResult
 from src.features.applications.models import Application, ApplicationStep
+from src.features.assistant.models import (
+    AgentSession,
+    AgentThread,
+    ThreadMessage,
+    ThreadMessageChangeset,
+)
 from src.features.connections.models import Connection
 from src.features.documents.models import (
     Document,
@@ -23,7 +30,11 @@ from src.features.settings.models import UserSettings
 
 __all__ = [
     "AgentEvent",
+    "AgentModelCall",
     "AgentRun",
+    "AgentSession",
+    "AgentThread",
+    "AgentToolResult",
     "Application",
     "ApplicationStep",
     "Asset",
@@ -46,6 +57,8 @@ __all__ = [
     "ProfileEntry",
     "ProfileSkill",
     "SignInAttempts",
+    "ThreadMessage",
+    "ThreadMessageChangeset",
     "User",
     "UserSettings",
 ]

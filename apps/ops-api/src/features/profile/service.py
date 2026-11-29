@@ -165,13 +165,13 @@ class ProfileService:
         """Every role, education and project, archived ones included"""
         return [
             EntryRead.model_validate(entry, from_attributes=True)
-            for entry in await self._repository.entries(user_id)
+            for entry in await self._repository.list_entries(user_id)
         ]
 
     async def add_entry(self, user_id: UUID, entry: EntryCreate) -> EntryRead:
         """Store a new entry"""
         _refuse_project_fields(entry.kind, entry)
-        row = await self._repository.add(
+        row = await self._repository.create(
             _entry_row(user_id, entry.kind, entry.model_dump(exclude={"kind"}))
         )
         return EntryRead.model_validate(row, from_attributes=True)
@@ -180,7 +180,7 @@ class ProfileService:
         self, user_id: UUID, entry_id: UUID, entry: EntryWrite
     ) -> EntryRead:
         """Overwrite every field of an entry but its kind"""
-        row = await self._repository.owned(ProfileEntry, user_id, entry_id)
+        row = await self._repository.get_owned(ProfileEntry, user_id, entry_id)
         if row is None:
             raise NotFound("No such entry")
         _refuse_project_fields(row.kind, entry)
@@ -192,7 +192,7 @@ class ProfileService:
 
     async def delete_entry(self, user_id: UUID, entry_id: UUID) -> None:
         """Remove an entry"""
-        row = await self._repository.owned(ProfileEntry, user_id, entry_id)
+        row = await self._repository.get_owned(ProfileEntry, user_id, entry_id)
         if row is None:
             raise NotFound("No such entry")
         await self._repository.delete(row)
@@ -201,7 +201,7 @@ class ProfileService:
         """Every skill, archived ones included"""
         return [
             SkillRead.model_validate(skill, from_attributes=True)
-            for skill in await self._repository.skills(user_id)
+            for skill in await self._repository.list_skills(user_id)
         ]
 
     async def _check_unique(
@@ -210,7 +210,7 @@ class ProfileService:
         """Conflict when another of the user's skills has the name, ignoring case and
         surrounding spaces"""
         key = name.strip().casefold()
-        for skill in await self._repository.skills(user_id):
+        for skill in await self._repository.list_skills(user_id):
             if skill.id != skill_id and skill.name.strip().casefold() == key:
                 where = "an archived skill" if skill.archived else "a skill"
                 raise Conflict(f"{skill.name} is already {where}")
@@ -218,7 +218,7 @@ class ProfileService:
     async def add_skill(self, user_id: UUID, skill: SkillWrite) -> SkillRead:
         """Store a new skill; Conflict when the user has it already"""
         await self._check_unique(user_id, skill.name)
-        row = await self._repository.add(
+        row = await self._repository.create(
             ProfileSkill(user_id=user_id, **skill.model_dump())
         )
         return SkillRead.model_validate(row, from_attributes=True)
@@ -227,7 +227,7 @@ class ProfileService:
         self, user_id: UUID, skill_id: UUID, skill: SkillWrite
     ) -> SkillRead:
         """Overwrite every field of a skill; Conflict when another skill has its name"""
-        row = await self._repository.owned(ProfileSkill, user_id, skill_id)
+        row = await self._repository.get_owned(ProfileSkill, user_id, skill_id)
         if row is None:
             raise NotFound("No such skill")
         await self._check_unique(user_id, skill.name, skill_id)
@@ -237,7 +237,7 @@ class ProfileService:
 
     async def delete_skill(self, user_id: UUID, skill_id: UUID) -> None:
         """Remove a skill"""
-        row = await self._repository.owned(ProfileSkill, user_id, skill_id)
+        row = await self._repository.get_owned(ProfileSkill, user_id, skill_id)
         if row is None:
             raise NotFound("No such skill")
         await self._repository.delete(row)
@@ -245,8 +245,8 @@ class ProfileService:
     async def agent_profile(self, user_id: UUID) -> AgentProfile:
         """The profile as ezcareer-harness's agents take it: unarchived entries
         and skills as facts, and the preferences"""
-        entries = await self._repository.entries(user_id)
-        skills = await self._repository.skills(user_id)
+        entries = await self._repository.list_entries(user_id)
+        skills = await self._repository.list_skills(user_id)
         preferences = await self._preferences.get(user_id)
         return AgentProfile(
             profile_facts=[_entry_fact(e) for e in entries if not e.archived]
@@ -270,14 +270,14 @@ class ProfileService:
         )
         return [
             *([ProfileFact(id="about", text=about)] if about else []),
-            *map(_entry_fact, await self._repository.entries(user_id)),
-            *map(_skill_fact, await self._repository.skills(user_id)),
+            *map(_entry_fact, await self._repository.list_entries(user_id)),
+            *map(_skill_fact, await self._repository.list_skills(user_id)),
         ]
 
     async def _networking(self, user_id: UUID) -> Networking:
         """The user's Networking copy row, created empty when missing"""
-        networking = await self._repository.networking(user_id)
-        return networking or await self._repository.create(Networking, user_id)
+        networking = await self._repository.get_networking(user_id)
+        return networking or await self._repository.get_or_create(Networking, user_id)
 
     async def networking(self, user_id: UUID) -> NetworkingRead:
         """The latest Networking copy and the profession it was written for, or the
@@ -323,7 +323,7 @@ class ProfileService:
         """Every change imports left for the user to settle, the oldest first"""
         return [
             _CHANGE.validate_python(change, from_attributes=True)
-            for change in await self._repository.changes(user_id)
+            for change in await self._repository.list_changes(user_id)
         ]
 
     async def _drop(self, changes: list[ProfileChange], change: ProfileChange) -> None:
@@ -370,7 +370,7 @@ class ProfileService:
             pending.conflict = stored(field, incoming)
         else:
             changes.append(
-                await self._repository.add(
+                await self._repository.create(
                     ProfileChange(
                         user_id=target.user_id,
                         import_id=import_id,
@@ -402,7 +402,7 @@ class ProfileService:
 
     async def _add_entry(self, user_id: UUID, incoming: ImportedEntry) -> ProfileEntry:
         """Store an imported entry as a new one the assistant uses, off the site"""
-        return await self._repository.add(
+        return await self._repository.create(
             _entry_row(
                 user_id,
                 incoming.kind,
@@ -423,10 +423,10 @@ class ProfileService:
         imported before changes nothing"""
         user_id = row.user_id
         await self._repository.lock(user_id)
-        if await self._repository.imported(user_id, row.file_id, row.id):
+        if await self._repository.has_done_import(user_id, row.file_id, row.id):
             return
         profile = await self._load(user_id)
-        changes = await self._repository.changes(user_id)
+        changes = await self._repository.list_changes(user_id)
         outcomes = [
             await self._offer(
                 changes, row.id, profile, field, getattr(imported.about, field)
@@ -439,7 +439,7 @@ class ProfileService:
                 profile.links = [*profile.links, link]
                 known.add(normalised(link.url))
                 row.added += 1
-        unmatched = list(await self._repository.entries(user_id))
+        unmatched = list(await self._repository.list_entries(user_id))
         cutoff = get_settings().profile.match_cutoff
         for incoming in imported.entries:
             exact = next(
@@ -470,7 +470,7 @@ class ProfileService:
                     pending.entry = incoming
                 else:
                     changes.append(
-                        await self._repository.add(
+                        await self._repository.create(
                             ProfileChange(
                                 user_id=user_id,
                                 import_id=row.id,
@@ -485,13 +485,13 @@ class ProfileService:
                 row.added += 1
         names = {
             skill.name.strip().casefold()
-            for skill in await self._repository.skills(user_id)
+            for skill in await self._repository.list_skills(user_id)
         }
         for skill in imported.skills:
             if skill.name.strip().casefold() in names:
                 row.matched += 1
             else:
-                await self._repository.add(
+                await self._repository.create(
                     ProfileSkill(user_id=user_id, name=skill.name, group=skill.group)
                 )
                 names.add(skill.name.strip().casefold())
@@ -503,13 +503,13 @@ class ProfileService:
     async def resolve(self, user_id: UUID, answers: ChangeAnswers) -> list[ChangeRead]:
         """Settle pending changes: keep the current value or take the import's, and
         merge a match into its entry or add it as another"""
-        changes = await self._repository.changes(user_id)
+        changes = await self._repository.list_changes(user_id)
         for answer in answers.answers:
             change = next((c for c in changes if c.id == answer.id), None)
             if change is None:
                 raise NotFound("No such change")
             target = (
-                await self._repository.owned(ProfileEntry, user_id, change.entry_id)
+                await self._repository.get_owned(ProfileEntry, user_id, change.entry_id)
                 if change.entry_id
                 else await self._load(user_id)
             )
@@ -537,9 +537,9 @@ class ProfileService:
 
     async def _load(self, user_id: UUID) -> Profile:
         """The user's profile row, created empty when missing"""
-        return await self._repository.profile(user_id) or await self._repository.create(
-            Profile, user_id
-        )
+        return await self._repository.get_profile(
+            user_id
+        ) or await self._repository.get_or_create(Profile, user_id)
 
 
 __all__ = ["ProfileService"]

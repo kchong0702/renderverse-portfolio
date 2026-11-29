@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.agent_runner import AgentRunner
-from src.core.exceptions import InvalidInput, NotFound
+from src.core.exceptions import InvalidInput, NotFound, ServiceUnavailable
+from src.core.runners import WorkflowRunner
 from src.features.profile.schemas import (
     NetworkingCopy,
     NetworkingRead,
@@ -22,7 +23,7 @@ class ProfileRunService:
         session: AsyncSession,
         profile: ProfileService,
         settings: SettingsService,
-        runner: AgentRunner,
+        runner: WorkflowRunner,
     ):
         """Hold the session, the profile and settings services and the runner"""
         self._session = session
@@ -46,15 +47,22 @@ class ProfileRunService:
                 raise NotFound("No such fact")
         metadata = await self._settings.run_metadata(user_id)
         await self._session.commit()
-        written = await self._runner.run(
+        output = await self._runner.run_workflow(
             user_id,
             "write-networking",
-            NetworkingCopy,
             data=WriteNetworkingInput(
-                profession=request.profession, profile_facts=facts, only=request.only
+                profession=request.profession,
+                profile_facts=facts,
+                only=request.only,
             ),
             metadata=metadata,
         )
+        try:
+            written = NetworkingCopy.model_validate(output)
+        except ValidationError as error:
+            raise ServiceUnavailable(
+                "ezcareer-harness did not answer write-networking; try again later"
+            ) from error
         return await self._profile.keep_networking(
             user_id, request.profession, written, request.only
         )

@@ -43,7 +43,7 @@ class ConnectionService:
 
     async def get(self, user_id: UUID) -> Connection | None:
         """The user's connection, or None when not connected"""
-        return await self._repository.get(user_id, self._provider)
+        return await self._repository.get_connection(user_id, self._provider)
 
     def secret(self, connection: Connection) -> str:
         """The connection's secret in plain text; Conflict with the unreadable message
@@ -74,13 +74,13 @@ class ConnectionService:
             case Provider.JSEARCH:
                 connection.details = JSearchDetails()
         connection.connected_at = utcnow()
-        await self._repository.add(connection)
+        await self._repository.create(connection)
 
     async def record_quota(
         self, user_id: UUID, remaining: int | None, limit: int | None
     ) -> None:
         """Keep the quota a run read on the user's secret; a no-op when not connected"""
-        await self._repository.record_quota(user_id, self._provider, remaining, limit)
+        await self._repository.update_quota(user_id, self._provider, remaining, limit)
 
     async def disconnect(self, user_id: UUID) -> None:
         """Forget the user's secret and its quota; a no-op when not connected"""

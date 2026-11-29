@@ -1,95 +1,190 @@
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Request, status
+from fastapi import APIRouter, Depends, Header, Query, Request, status
 from fastapi.sse import EventSourceResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.clients.ezcareer import Answer
-from src.core.auth import CurrentUserDep
-from src.features.assistant.chat import AssistantChat
-from src.features.assistant.profile_edits import ProfileEdits
-from src.features.assistant.schemas import ChatMessage, ProfileDecision
-from src.features.documents import DocumentServiceDep
-from src.features.profile import ProfileServiceDep
-from src.features.settings import SettingsServiceDep
+from src.clients.ezcareer import Answer, SummaryUpdate, ThreadSummary
+from src.core.auth.dependencies import current_session, current_user
+from src.core.auth.models import User
+from src.core.auth.service import CurrentSession
+from src.db.session import get_session
+from src.features.assistant.enums import Agent
+from src.features.assistant.schemas import MessagePage, MessageSend, SessionRead
+from src.features.assistant.service import AssistantService
+from src.features.documents import document_service
+from src.features.profile import ProfileService
+from src.features.profile.schemas import ProfileDecision
+from src.features.settings import settings_service
+
+if TYPE_CHECKING:
+    from src.app.container import Container
+
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
 
 
-def get_assistant_chat(
-    profile: ProfileServiceDep,
-    settings: SettingsServiceDep,
-    documents: DocumentServiceDep,
-    request: Request,
-) -> AssistantChat:
-    """The assistant chat on its profile, settings and documents services, the
-    profile edits and the app's runner"""
-    return AssistantChat(
-        profile,
-        settings,
-        documents,
-        ProfileEdits(request.app.state.session_factory),
-        request.app.state.runner,
+def assistant_service(
+    session: AsyncSession, container: "Container"
+) -> AssistantService:
+    """The assistant service on the session, its runner and coordinator from the
+    container"""
+    return AssistantService(
+        session,
+        container.session_factory(),
+        container.agent_runner(),
+        container.run_coordinator(),
+        container.ezcareer(),
+        document_service(session, container),
+        ProfileService(session),
+        settings_service(session, container),
     )
 
 
-AssistantChatDep = Annotated[AssistantChat, Depends(get_assistant_chat)]
+def get_assistant_service(
+    session: Annotated[AsyncSession, Depends(get_session, scope="function")],
+    request: Request,
+) -> AssistantService:
+    """The assistant service on the request's database session"""
+    return assistant_service(session, request.app.state.container)
 
 
-@router.post("/chats/{chat_id}/messages")
+@router.get("/sessions/{agent}")
+async def read_session(
+    agent: Agent,
+    user: Annotated[User, Depends(current_user)],
+    service: Annotated[AssistantService, Depends(get_assistant_service)],
+    document_id: UUID | None = None,
+) -> SessionRead:
+    """The user's conversation with the agent and its active thread; career-consultant
+    keeps one per document_id, which it requires and career-director refuses"""
+    return await service.session(user.id, agent, document_id)
+
+
+@router.post("/sessions/{agent}/threads", status_code=status.HTTP_201_CREATED)
+async def clear_conversation(
+    agent: Agent,
+    user: Annotated[User, Depends(current_user)],
+    service: Annotated[AssistantService, Depends(get_assistant_service)],
+    document_id: UUID | None = None,
+) -> SessionRead:
+    """Clear the conversation, career-consultant's on document_id: new turns go on a
+    new thread"""
+    return await service.clear(user.id, agent, document_id)
+
+
+@router.get("/threads/{thread_id}/messages")
+async def list_messages(
+    thread_id: UUID,
+    user: Annotated[User, Depends(current_user)],
+    service: Annotated[AssistantService, Depends(get_assistant_service)],
+    before: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
+) -> MessagePage:
+    """A page of the thread's messages before `before`, or its latest, oldest
+    first"""
+    return await service.messages(user.id, thread_id, before, limit)
+
+
+@router.post("/threads/{thread_id}/messages")
 async def send_message(
-    chat_id: UUID,
-    message: ChatMessage,
-    user: CurrentUserDep,
-    chat: AssistantChatDep,
+    thread_id: UUID,
+    message: MessageSend,
+    session: Annotated[CurrentSession, Depends(current_session)],
+    service: Annotated[AssistantService, Depends(get_assistant_service)],
 ) -> EventSourceResponse:
-    """Ask career-director something in one chat and stream the turn: it starts,
-    thinks, writes and runs steps, then replies, asks back, fails or is stopped"""
-    return EventSourceResponse(await chat.send(user.id, chat_id, message))
+    """Send the thread's agent a message and stream the turn: it starts, thinks,
+    writes and runs steps, then replies, asks back, fails or is stopped"""
+    return EventSourceResponse(
+        await service.send(session.user.id, thread_id, message.text, session.timezone)
+    )
 
 
-@router.post("/chats/{chat_id}/tasks/{task_id}/answer")
+@router.post("/threads/{thread_id}/tasks/{task_id}/answer")
 async def answer_task(
-    chat_id: UUID,
+    thread_id: UUID,
     task_id: str,
     answer: Answer,
-    user: CurrentUserDep,
-    chat: AssistantChatDep,
+    session: Annotated[CurrentSession, Depends(current_session)],
+    service: Annotated[AssistantService, Depends(get_assistant_service)],
 ) -> EventSourceResponse:
-    """Answer the widget a paused turn of the chat asked, and stream the rest of it"""
-    return EventSourceResponse(await chat.answer(user.id, chat_id, task_id, answer))
+    """Answer the widget a paused turn asked, and stream the rest of it"""
+    return EventSourceResponse(
+        await service.answer(
+            session.user.id,
+            thread_id,
+            task_id,
+            answer,
+            answer.input or ("Submitted" if answer.accept else "Cancelled"),
+            session.timezone,
+        )
+    )
 
 
-@router.post("/chats/{chat_id}/tasks/{task_id}/decision")
+@router.post("/threads/{thread_id}/tasks/{task_id}/decision")
 async def decide_task(
-    chat_id: UUID,
+    thread_id: UUID,
     task_id: str,
     decision: ProfileDecision,
-    user: CurrentUserDep,
-    chat: AssistantChatDep,
+    session: Annotated[CurrentSession, Depends(current_session)],
+    service: Annotated[AssistantService, Depends(get_assistant_service)],
 ) -> EventSourceResponse:
-    """Approve or cancel the profile changes a paused turn of the chat proposed, and
-    stream the rest of it"""
-    return EventSourceResponse(await chat.decide(user.id, chat_id, task_id, decision))
+    """Approve or cancel the profile changes a paused turn proposed, and stream the
+    rest of it"""
+    return EventSourceResponse(
+        await service.decide(
+            session.user.id, thread_id, task_id, decision, session.timezone
+        )
+    )
 
 
-@router.get("/chats/{chat_id}/stream")
-async def resume_chat(
-    chat_id: UUID,
-    user: CurrentUserDep,
-    chat: AssistantChatDep,
+@router.get("/threads/{thread_id}/stream")
+async def resume_turn(
+    thread_id: UUID,
+    user: Annotated[User, Depends(current_user)],
+    service: Annotated[AssistantService, Depends(get_assistant_service)],
     last_event_id: Annotated[str | None, Header()] = None,
 ) -> EventSourceResponse:
-    """Resume the chat's turn after the Last-Event-ID the client last saw; the turn
-    kept running while the connection was down"""
-    return EventSourceResponse(await chat.resume(user.id, chat_id, last_event_id))
+    """Resume the thread's turn after the Last-Event-ID the client last saw; the
+    turn kept running while the connection was down"""
+    return EventSourceResponse(
+        await service.reconnect_stream(user.id, thread_id, last_event_id)
+    )
 
 
-@router.post(
-    "/chats/{chat_id}/tasks/{task_id}/cancel", status_code=status.HTTP_204_NO_CONTENT
+@router.delete(
+    "/threads/{thread_id}/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT
 )
-async def cancel_task(
-    chat_id: UUID, task_id: str, user: CurrentUserDep, chat: AssistantChatDep
+async def stop_task(
+    thread_id: UUID,
+    task_id: str,
+    user: Annotated[User, Depends(current_user)],
+    service: Annotated[AssistantService, Depends(get_assistant_service)],
 ) -> None:
-    """Stop the chat's running turn; the user's Stop button"""
-    await chat.cancel(user.id, chat_id, task_id)
+    """Stop the thread's running turn; the user's Stop button"""
+    await service.cancel(user.id, thread_id, task_id)
+
+
+@router.get("/threads/{thread_id}/summary")
+async def read_summary(
+    thread_id: UUID,
+    user: Annotated[User, Depends(current_user)],
+    service: Annotated[AssistantService, Depends(get_assistant_service)],
+) -> ThreadSummary:
+    """What the thread's agent remembers of its earlier messages"""
+    return await service.summary(user.id, thread_id)
+
+
+@router.put("/threads/{thread_id}/summary")
+async def update_summary(
+    thread_id: UUID,
+    update: SummaryUpdate,
+    user: Annotated[User, Depends(current_user)],
+    service: Annotated[AssistantService, Depends(get_assistant_service)],
+) -> ThreadSummary:
+    """Replace what the agent remembers of the thread with the user's edit"""
+    return await service.update_summary(user.id, thread_id, update)
+
+
+__all__ = ["assistant_service", "router"]

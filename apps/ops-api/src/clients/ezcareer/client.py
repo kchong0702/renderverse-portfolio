@@ -2,157 +2,90 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
-from contextlib import suppress
+from datetime import datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
-import anyio
 import httpx2
-from pydantic import BaseModel, TypeAdapter, ValidationError
+from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
 
 from src.clients.ezcareer.a2a import (
-    DataPart,
+    A2ATaskStatus,
+    Artifact,
+    ArtifactUpdate,
+    ListTasksParams,
+    ListTasksRequest,
+    ListTasksSuccess,
     Message,
+    SendMessageConfiguration,
     SendMessageError,
     SendMessageParams,
     SendMessageRequest,
     SendMessageSuccess,
-    StatusMessage,
+    StatusUpdate,
     StepData,
+    StreamResult,
     StreamSuccess,
+    Task,
     TaskIdParams,
     TaskRequest,
-    TaskStatus,
     TaskSuccess,
-    TextPart,
-    UsageData,
 )
+from src.clients.ezcareer.exceptions import AgentRunFailed, HarnessUnreachable
+from src.clients.ezcareer.messages import new_message, tool_results_message
 from src.clients.ezcareer.schemas import (
-    Action,
-    Answer,
-    Cancelled,
-    Completed,
-    Decisions,
     ExecuteTool,
     Failed,
-    InputRequired,
     ModelCatalog,
-    NextScreen,
     Published,
     RecordUsage,
-    ReviewRequired,
-    Run,
     RunEvent,
     RunMetadata,
-    Started,
     StepUpdate,
+    SummaryUpdate,
     Text,
     Thinking,
-    ToolRequest,
-    Usage,
-    Widget,
+    ThreadSummary,
+    ToolsRequested,
+)
+from src.clients.ezcareer.task_events import (
+    TaskStatus,
+    failure,
+    model_usage,
+    status_events,
+    tool_requests,
 )
 from src.core.config import EzcareerSettings
-from src.core.exceptions import NotFound, ServiceUnavailable
+from src.core.exceptions import Conflict, NotFound, ServiceUnavailable
+
+_HEADERS = {"A2A-Version": "1.0", "Content-Type": "application/json"}
 
 
-def _new_message(context_id: str, text: str, data: BaseModel) -> Message:
-    """A message starting a run on the user's text and its input data"""
-    return Message(
-        message_id=uuid4().hex,
-        context_id=context_id,
-        parts=[TextPart(text=text), DataPart(data=data)]
-        if text
-        else [DataPart(data=data)],
-    )
+def _text(artifact: Artifact) -> str:
+    """The artifact's text parts joined"""
+    return "".join(part.text or "" for part in artifact.parts)
 
 
-def _answer_message(context_id: str, task_id: str, answer: BaseModel) -> Message:
-    """A message answering a paused task's widget or review"""
-    return Message(
-        message_id=uuid4().hex,
-        context_id=context_id,
-        task_id=task_id,
-        parts=[DataPart(data=answer)],
-    )
-
-
-def _tool_requests(status: TaskStatus) -> list[tuple[str, ToolRequest]]:
-    """Each tool a paused task asks ops-api to execute, under its interrupt id; empty
-    when the task waits for anything else"""
-    parts = status.message.parts if status.message else []
-    requests = [
-        (str(part.metadata["interrupt_id"]), ToolRequest.model_validate(part.data))
-        for part in parts
-        if isinstance(part.data, dict)
-        and "execute_tool" in part.data
-        and part.metadata
-        and "interrupt_id" in part.metadata
-    ]
-    return requests if len(requests) == len(parts) else []
-
-
-async def _tool_results(
-    context_id: str,
-    task_id: str,
-    requests: list[tuple[str, ToolRequest]],
-    execute_tool: ExecuteTool,
-) -> Message:
-    """A message resuming a paused task with each tool's result, executed together,
-    under the interrupt id that asked for it"""
-    results = await asyncio.gather(*(execute_tool(request) for _, request in requests))
-    return Message(
-        message_id=uuid4().hex,
-        context_id=context_id,
-        task_id=task_id,
-        parts=[
-            DataPart(data=result, metadata={"interrupt_id": interrupt_id})
-            for (interrupt_id, _), result in zip(requests, results, strict=True)
-        ],
-    )
-
-
-def _review(task_id: str, status: TaskStatus) -> ReviewRequired | None:
-    """The tool calls a paused task waits for the user to approve, or None when it
-    asks something else"""
-    data = status.message.parts[0].data if status.message else None
-    return (
-        ReviewRequired(
-            task_id=task_id,
-            actions=TypeAdapter(list[Action]).validate_python(data["action_requests"]),
-        )
-        if isinstance(data, dict) and "action_requests" in data
-        else None
-    )
-
-
-def _usage(message: StatusMessage | None) -> Usage | None:
-    """The model call's usage a status message carries, if it carries one"""
-    data = message.parts[0].data if message else None
-    return (
-        UsageData.model_validate(data).usage
-        if isinstance(data, dict) and "usage" in data
-        else None
-    )
-
-
-def _failed(status: TaskStatus) -> Failed:
-    """Why a task stopped, as the harness put it, with the screen a data part names"""
-    if status.message is None:
-        return Failed(reason=status.state)
-    parts = status.message.parts
-    screen = next(
-        (
-            p.data["next"]
-            for p in parts
-            if isinstance(p.data, dict) and p.data.get("next")
-        ),
+def _final_response(executable: str, artifacts: list[Artifact]) -> str | None:
+    """The final response's text, which the harness publishes as the artifact named
+    after the executable; None until the task has one"""
+    return next(
+        (_text(artifact) for artifact in artifacts if artifact.name == executable),
         None,
     )
-    return Failed(
-        reason=" ".join(part.text for part in parts if part.text),
-        next=NextScreen.model_validate(screen) if screen else None,
-    )
+
+
+def _progress(artifact: Artifact) -> Thinking | Text | Published:
+    """What a streamed chunk of an artifact other than the final response shows: the
+    model's thinking, its text, or an artifact it published"""
+    match artifact.name:
+        case "thinking":
+            return Thinking(turn=artifact.artifact_id, text=_text(artifact))
+        case "text":
+            return Text(turn=artifact.artifact_id, text=_text(artifact))
+        case _:
+            [part] = artifact.parts
+            return Published(name=artifact.name, data=part.data)
 
 
 class EzcareerClient:
@@ -183,28 +116,29 @@ class EzcareerClient:
                 "ezcareer-harness did not return its models; try again later"
             ) from error
 
-    async def _send_message[R](
+    async def run_workflow(
         self,
-        executable: str,
-        reply: type[R],
+        workflow: str,
+        *,
         user_id: UUID,
-        message: Message,
+        context_id: str,
+        data: BaseModel,
         metadata: RunMetadata | None,
-        execute_tool: ExecuteTool | None,
-    ) -> Run[R]:
-        """POST an A2A SendMessage, with metadata on the request, executing any tool
-        the task pauses on, keeping the usage its history reports, and read how the
-        task ended"""
+        execute_tool: ExecuteTool,
+    ) -> JsonValue:
+        """A workflow's output on the input data, running each tool its task pauses on;
+        AgentRunFailed when it fails, ServiceUnavailable when it asks for input"""
+        message = new_message(context_id, uuid4().hex, "", data)
         recorded: set[str] = set()
         try:
             while True:
                 response = await self._http.post(
-                    f"a2a/{executable}",
+                    f"a2a/{workflow}",
                     content=SendMessageRequest(
                         id=uuid4().hex,
                         params=SendMessageParams(message=message, metadata=metadata),
                     ).model_dump_json(),
-                    headers={"A2A-Version": "1.0", "Content-Type": "application/json"},
+                    headers=_HEADERS,
                     timeout=self.run_timeout_seconds,
                 )
                 response.raise_for_status()
@@ -212,132 +146,255 @@ class EzcareerClient:
                     SendMessageSuccess | SendMessageError
                 ).validate_json(response.content)
                 if isinstance(outcome, SendMessageError):
-                    return Failed(reason=outcome.error.message)
+                    raise AgentRunFailed(outcome.error.message, None)
                 task = outcome.result.task
                 for entry in task.history:
-                    if entry.message_id not in recorded and (usage := _usage(entry)):
+                    if entry.message_id not in recorded and (
+                        usage := model_usage(entry)
+                    ):
                         recorded.add(entry.message_id)
-                        await self._record_usage(
-                            user_id, message.context_id, task.id, usage
-                        )
+                        await self._record_usage(user_id, context_id, task.id, usage)
                 status = task.status
                 match status.state:
                     case "TASK_STATE_COMPLETED":
-                        [artifact] = [a for a in task.artifacts if a.name == executable]
+                        [artifact] = [a for a in task.artifacts if a.name == workflow]
                         [part] = artifact.parts
-                        return Completed(
-                            reply=TypeAdapter(reply).validate_python(
-                                part.data if part.text is None else part.text
+                        return part.data if part.text is None else part.text
+                    case "TASK_STATE_INPUT_REQUIRED" if requests := tool_requests(
+                        status
+                    ):
+                        results = await asyncio.gather(
+                            *(
+                                execute_tool(task.id, interrupt_id, request)
+                                for interrupt_id, request in requests
                             )
                         )
-                    case "TASK_STATE_INPUT_REQUIRED" if execute_tool and (
-                        requests := _tool_requests(status)
-                    ):
-                        message = await _tool_results(
-                            message.context_id, task.id, requests, execute_tool
+                        message = tool_results_message(
+                            context_id,
+                            task.id,
+                            [
+                                (interrupt_id, result)
+                                for (interrupt_id, _), result in zip(
+                                    requests, results, strict=True
+                                )
+                            ],
                         )
                     case "TASK_STATE_INPUT_REQUIRED" if status.message:
-                        return InputRequired(
-                            task_id=task.id,
-                            widget=Widget.model_validate(status.message.parts[0].data),
+                        raise ServiceUnavailable(
+                            f"{workflow} asked for input ops cannot give"
                         )
                     case _:
-                        return _failed(status)
+                        failed = failure(status)
+                        raise AgentRunFailed(failed.reason, failed.next)
         except (httpx2.HTTPError, ValueError) as error:
             raise ServiceUnavailable(
-                f"ezcareer-harness did not answer {executable}; try again later"
+                f"ezcareer-harness did not answer {workflow}; try again later"
             ) from error
 
-    async def send[R](
-        self,
-        executable: str,
-        reply: type[R],
-        *,
-        user_id: UUID,
-        context_id: str,
-        data: BaseModel,
-        metadata: RunMetadata | None,
-        text: str = "",
-        execute_tool: ExecuteTool | None = None,
-    ) -> Run[R]:
-        """Run a harness executable on the user's text and its input data, on the
-        model metadata names; context_id scopes the task to one user"""
-        return await self._send_message(
-            executable,
-            reply,
-            user_id,
-            _new_message(context_id, text, data),
-            metadata,
-            execute_tool,
+    async def submit(
+        self, agent: str, message: Message, metadata: RunMetadata | None
+    ) -> str | Failed:
+        """Send an agent the message and return its task's id as soon as the task
+        exists, or why the harness refused it; HarnessUnreachable when unreachable"""
+        try:
+            response = await self._http.post(
+                f"a2a/{agent}",
+                content=SendMessageRequest(
+                    id=uuid4().hex,
+                    params=SendMessageParams(
+                        message=message,
+                        metadata=metadata,
+                        configuration=SendMessageConfiguration(return_immediately=True),
+                    ),
+                ).model_dump_json(),
+                headers=_HEADERS,
+            )
+            response.raise_for_status()
+        except httpx2.HTTPError as error:
+            raise HarnessUnreachable(
+                f"ezcareer-harness did not take the message for {agent}"
+            ) from error
+        try:
+            outcome = TypeAdapter(SendMessageSuccess | SendMessageError).validate_json(
+                response.content
+            )
+        except ValidationError:
+            return Failed(
+                reason=f"ezcareer-harness did not answer {agent}; try again later"
+            )
+        if isinstance(outcome, SendMessageError):
+            return Failed(reason=outcome.error.message)
+        return outcome.result.task.id
+
+    async def _events_after_refusal(
+        self, executable: str, task_id: str, context_id: str, reason: str
+    ) -> list[RunEvent | ToolsRequested]:
+        """How a task the stream refused stands, or a failure with the refusal's
+        reason when it has not ended"""
+        found = await self.status(executable, task_id, context_id, None)
+        return (
+            found.status_events
+            if found and found.status_events
+            else [Failed(reason=reason)]
         )
 
-    async def resume[R](
-        self,
-        executable: str,
-        reply: type[R],
-        *,
-        user_id: UUID,
-        context_id: str,
-        task_id: str,
-        answer: Answer,
-        metadata: RunMetadata | None,
-        execute_tool: ExecuteTool | None = None,
-    ) -> Run[R]:
-        """Send the user's answer to a paused task, which runs on from there on the
-        model metadata names"""
-        return await self._send_message(
-            executable,
-            reply,
-            user_id,
-            _answer_message(context_id, task_id, answer),
-            metadata,
-            execute_tool,
+    async def _working_step(
+        self, user_id: UUID, context_id: str, task_id: str, status: A2ATaskStatus
+    ) -> StepUpdate | None:
+        """The step a working status shows, or None once the model call usage it
+        carries is kept"""
+        if usage := model_usage(status.message):
+            await self._record_usage(user_id, context_id, task_id, usage)
+            return None
+        if status.message is None:
+            return None
+        return StepUpdate(
+            step=StepData.model_validate(status.message.parts[0].data).step
         )
 
-    def stream[R](
-        self,
-        executable: str,
-        reply: type[R],
-        *,
-        user_id: UUID,
-        context_id: str,
-        data: BaseModel,
-        metadata: RunMetadata | None,
-        text: str = "",
-        execute_tool: ExecuteTool | None = None,
-    ) -> AsyncIterator[RunEvent[R]]:
-        """Run a harness executable as send does, streaming its start, thinking, text
-        and steps, then how it ended"""
-        return self._stream(
-            executable,
-            reply,
-            user_id,
-            _new_message(context_id, text, data),
-            metadata,
-            execute_tool,
+    async def subscribe(
+        self, executable: str, user_id: UUID, context_id: str, task_id: str
+    ) -> AsyncIterator[RunEvent | ToolsRequested]:
+        """A task's events from where it stands until it asks for tools, pauses or
+        ends, keeping each call's usage; HarnessUnreachable when the stream breaks"""
+        final_response = None
+        try:
+            async with self._http.sse(
+                f"a2a/{executable}",
+                method="POST",
+                content=TaskRequest(
+                    id=uuid4().hex,
+                    method="SubscribeToTask",
+                    params=TaskIdParams(id=task_id),
+                ).model_dump_json(),
+                headers=_HEADERS,
+                timeout=self.run_timeout_seconds,
+            ) as source:
+                async for event in source:
+                    match TypeAdapter(StreamSuccess | SendMessageError).validate_json(
+                        event.data
+                    ):
+                        case SendMessageError(error=error):
+                            for ending in await self._events_after_refusal(
+                                executable, task_id, context_id, error.message
+                            ):
+                                yield ending
+                            return
+                        case StreamSuccess(result=StreamResult(task=Task() as task)):
+                            final_response = (
+                                _final_response(executable, task.artifacts)
+                                or final_response
+                            )
+                            if ending := status_events(
+                                task_id, task.status, final_response
+                            ):
+                                for ended in ending:
+                                    yield ended
+                                return
+                        case StreamSuccess(
+                            result=StreamResult(
+                                artifact_update=ArtifactUpdate(artifact=artifact)
+                            )
+                        ) if artifact.name == executable:
+                            final_response = _text(artifact)
+                        case StreamSuccess(
+                            result=StreamResult(
+                                artifact_update=ArtifactUpdate(artifact=artifact)
+                            )
+                        ):
+                            yield _progress(artifact)
+                        case StreamSuccess(
+                            result=StreamResult(
+                                status_update=StatusUpdate(status=status)
+                            )
+                        ) if status.state == "TASK_STATE_WORKING":
+                            if step := await self._working_step(
+                                user_id, context_id, task_id, status
+                            ):
+                                yield step
+                        case StreamSuccess(
+                            result=StreamResult(
+                                status_update=StatusUpdate(status=status)
+                            )
+                        ):
+                            if ending := status_events(task_id, status, final_response):
+                                for ended in ending:
+                                    yield ended
+                                return
+        except httpx2.SSEError as error:
+            found = await self.status(executable, task_id, context_id, None)
+            if found is None or not found.status_events:
+                raise HarnessUnreachable(
+                    f"ezcareer-harness would not stream the {executable} task"
+                ) from error
+            for ending in found.status_events:
+                yield ending
+            return
+        except httpx2.HTTPError as error:
+            raise HarnessUnreachable(
+                f"The {executable} stream broke before the task paused or ended"
+            ) from error
+        except ValidationError:
+            yield Failed(
+                reason=f"ezcareer-harness did not answer {executable}; try again later"
+            )
+            return
+        raise HarnessUnreachable(
+            f"The {executable} stream ended before the task paused or ended"
         )
 
-    def stream_resume[R](
+    async def _latest_task_since(
+        self, executable: str, context_id: str, since: datetime | None
+    ) -> Task | None:
+        """The context's latest task whose status changed since `since`, if any"""
+        if since is None:
+            return None
+        response = await self._http.post(
+            f"a2a/{executable}",
+            content=ListTasksRequest(
+                id=uuid4().hex,
+                params=ListTasksParams(
+                    context_id=context_id, status_timestamp_after=since
+                ),
+            ).model_dump_json(),
+            headers=_HEADERS,
+        )
+        response.raise_for_status()
+        found = TypeAdapter(ListTasksSuccess | SendMessageError).validate_json(
+            response.content
+        )
+        return (
+            found.result.tasks[0]
+            if isinstance(found, ListTasksSuccess) and found.result.tasks
+            else None
+        )
+
+    async def status(
         self,
         executable: str,
-        reply: type[R],
-        *,
-        user_id: UUID,
+        task_id: str | None,
         context_id: str,
-        task_id: str,
-        answer: Answer | Decisions,
-        metadata: RunMetadata | None,
-        execute_tool: ExecuteTool | None = None,
-    ) -> AsyncIterator[RunEvent[R]]:
-        """Answer a paused task as resume does, or approve or reject the tool calls
-        it waits on, streaming the rest of its run"""
-        return self._stream(
-            executable,
-            reply,
-            user_id,
-            _answer_message(context_id, task_id, answer),
-            metadata,
-            execute_tool,
+        since: datetime | None,
+    ) -> TaskStatus | None:
+        """Where a task stands, by GetTask, or ListTasks on the context since `since`
+        when its id is unknown; None when there is no such task"""
+        try:
+            if task_id:
+                found = await self._task_rpc(executable, "GetTask", task_id)
+                task = found.result if isinstance(found, TaskSuccess) else None
+            else:
+                task = await self._latest_task_since(executable, context_id, since)
+        except (httpx2.HTTPError, ValueError) as error:
+            raise HarnessUnreachable(
+                f"ezcareer-harness did not say where the {executable} task stands"
+            ) from error
+        if task is None:
+            return None
+        return TaskStatus(
+            task_id=task.id,
+            status_events=status_events(
+                task.id, task.status, _final_response(executable, task.artifacts)
+            ),
         )
 
     async def cancel(self, executable: str, task_id: str, context_id: str) -> None:
@@ -365,150 +422,50 @@ class EzcareerClient:
             content=TaskRequest(
                 id=uuid4().hex, method=method, params=TaskIdParams(id=task_id)
             ).model_dump_json(),
-            headers={"A2A-Version": "1.0", "Content-Type": "application/json"},
+            headers=_HEADERS,
         )
         response.raise_for_status()
         return TypeAdapter(TaskSuccess | SendMessageError).validate_json(
             response.content
         )
 
-    async def _stream[R](
-        self,
-        executable: str,
-        reply: type[R],
-        user_id: UUID,
-        message: Message,
-        metadata: RunMetadata | None,
-        execute_tool: ExecuteTool | None,
-    ) -> AsyncIterator[RunEvent[R]]:
-        """POST an A2A SendStreamingMessage and turn its events into run events,
-        executing any tool it pauses on and keeping each model call's usage; a
-        stream closed early cancels the task"""
-        task_id = ""
-        ended = False
-        reply_part = None
+    async def summary(self, thread_id: str, agent: str) -> ThreadSummary:
+        """What the agent remembers of a thread's earlier messages"""
         try:
-            while message is not None:
-                request = SendMessageRequest(
-                    id=uuid4().hex,
-                    method="SendStreamingMessage",
-                    params=SendMessageParams(message=message, metadata=metadata),
-                )
-                next_message: Message | None = None
-                async with self._http.sse(
-                    f"a2a/{executable}",
-                    method="POST",
-                    content=request.model_dump_json(),
-                    headers={"A2A-Version": "1.0", "Content-Type": "application/json"},
-                    timeout=self.run_timeout_seconds,
-                ) as source:
-                    async for event in source:
-                        outcome = TypeAdapter(
-                            StreamSuccess | SendMessageError
-                        ).validate_json(event.data)
-                        if isinstance(outcome, SendMessageError):
-                            ended = True
-                            yield Failed(reason=outcome.error.message)
-                            return
-                        result = outcome.result
-                        if not task_id:
-                            task_id = (
-                                result.task.id
-                                if result.task
-                                else result.status_update.task_id
-                                if result.status_update
-                                else result.artifact_update.task_id
-                                if result.artifact_update
-                                else ""
-                            )
-                            yield Started(task_id=task_id)
-                        if update := result.artifact_update:
-                            artifact = update.artifact
-                            text = "".join(part.text or "" for part in artifact.parts)
-                            if artifact.name == "thinking":
-                                yield Thinking(turn=artifact.artifact_id, text=text)
-                            elif artifact.name == "text":
-                                yield Text(turn=artifact.artifact_id, text=text)
-                            elif artifact.name == executable:
-                                [reply_part] = artifact.parts
-                            else:
-                                [part] = artifact.parts
-                                yield Published(name=artifact.name, data=part.data)
-                        elif update := result.status_update:
-                            status = update.status
-                            match status.state:
-                                case "TASK_STATE_WORKING" if usage := _usage(
-                                    status.message
-                                ):
-                                    await self._record_usage(
-                                        user_id,
-                                        message.context_id,
-                                        update.task_id,
-                                        usage,
-                                    )
-                                case "TASK_STATE_WORKING" if status.message:
-                                    yield StepUpdate(
-                                        step=StepData.model_validate(
-                                            status.message.parts[0].data
-                                        ).step
-                                    )
-                                case "TASK_STATE_COMPLETED" if reply_part:
-                                    ended = True
-                                    yield Completed(
-                                        reply=TypeAdapter(reply).validate_python(
-                                            reply_part.data
-                                            if reply_part.text is None
-                                            else reply_part.text
-                                        )
-                                    )
-                                    return
-                                case "TASK_STATE_INPUT_REQUIRED" if execute_tool and (
-                                    asked := _tool_requests(status)
-                                ):
-                                    next_message = await _tool_results(
-                                        message.context_id,
-                                        update.task_id,
-                                        asked,
-                                        execute_tool,
-                                    )
-                                case "TASK_STATE_INPUT_REQUIRED" if review := _review(
-                                    update.task_id, status
-                                ):
-                                    ended = True
-                                    yield review
-                                    return
-                                case "TASK_STATE_INPUT_REQUIRED" if status.message:
-                                    ended = True
-                                    yield InputRequired(
-                                        task_id=update.task_id,
-                                        widget=Widget.model_validate(
-                                            status.message.parts[0].data
-                                        ),
-                                    )
-                                    return
-                                case "TASK_STATE_CANCELED":
-                                    ended = True
-                                    yield Cancelled()
-                                    return
-                                case "TASK_STATE_FAILED" | "TASK_STATE_REJECTED":
-                                    ended = True
-                                    yield _failed(status)
-                                    return
-                message = next_message
-            ended = True
-            yield Failed(reason=f"ezcareer-harness stopped answering {executable}")
-        except (httpx2.HTTPError, ValueError):
-            ended = True
-            yield Failed(
-                reason=f"ezcareer-harness did not answer {executable}; try again later"
+            response = await self._http.get(
+                f"threads/{thread_id}/summary", params={"agent": agent}
             )
-        finally:
-            if task_id and not ended:
-                with (
-                    anyio.CancelScope(shield=True),
-                    suppress(httpx2.HTTPError, ValueError),
-                ):
-                    await self._task_rpc(executable, "CancelTask", task_id)
+            response.raise_for_status()
+            return ThreadSummary.model_validate_json(response.content)
+        except (httpx2.HTTPError, ValidationError) as error:
+            raise ServiceUnavailable(
+                "ezcareer-harness did not return the summary; try again later"
+            ) from error
+
+    async def update_summary(
+        self, thread_id: str, agent: str, update: SummaryUpdate
+    ) -> ThreadSummary:
+        """Replace the agent's summary of a thread with the user's edit; NotFound
+        before the agent summarised it, Conflict while a reply runs or waits"""
+        try:
+            response = await self._http.put(
+                f"threads/{thread_id}/summary",
+                params={"agent": agent},
+                content=update.model_dump_json(),
+                headers={"Content-Type": "application/json"},
+            )
+            if response.status_code == 404:
+                raise NotFound("There is no summary to edit yet")
+            if response.status_code == 409:
+                raise Conflict(
+                    "Wait for the current reply to finish before editing the summary"
+                )
+            response.raise_for_status()
+            return ThreadSummary.model_validate_json(response.content)
+        except (httpx2.HTTPError, ValidationError) as error:
+            raise ServiceUnavailable(
+                "ezcareer-harness did not save the summary; try again later"
+            ) from error
 
     async def aclose(self) -> None:
         """Close the HTTP client's connections"""

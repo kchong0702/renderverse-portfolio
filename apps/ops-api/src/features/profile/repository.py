@@ -18,15 +18,15 @@ from src.features.profile.models import (
 
 
 class ProfileRepository(Repository):
-    async def profile(self, user_id: UUID) -> Profile | None:
+    async def get_profile(self, user_id: UUID) -> Profile | None:
         """The user's profile row, if it exists yet"""
         return await self._session.get(Profile, user_id)
 
-    async def networking(self, user_id: UUID) -> Networking | None:
+    async def get_networking(self, user_id: UUID) -> Networking | None:
         """The user's Networking copy row, if it exists yet"""
         return await self._session.get(Networking, user_id)
 
-    async def create[T: (Profile, Networking)](
+    async def get_or_create[T: (Profile, Networking)](
         self, model: type[T], user_id: UUID
     ) -> T:
         """Insert an empty row of the model unless the user has one, and return the
@@ -38,7 +38,7 @@ class ProfileRepository(Repository):
         )
         return await self._session.get_one(model, user_id)
 
-    async def entries(self, user_id: UUID) -> Sequence[ProfileEntry]:
+    async def list_entries(self, user_id: UUID) -> Sequence[ProfileEntry]:
         """The user's entries, latest first; "present" sorts above any YYYY-MM,
         so ongoing ones lead"""
         return (
@@ -55,7 +55,7 @@ class ProfileRepository(Repository):
             )
         ).all()
 
-    async def skills(self, user_id: UUID) -> Sequence[ProfileSkill]:
+    async def list_skills(self, user_id: UUID) -> Sequence[ProfileSkill]:
         """The user's skills by group, then name"""
         return (
             await self._session.scalars(
@@ -75,7 +75,9 @@ class ProfileRepository(Repository):
                 )
             )
 
-    async def imported(self, user_id: UUID, file_id: UUID, import_id: UUID) -> bool:
+    async def has_done_import(
+        self, user_id: UUID, file_id: UUID, import_id: UUID
+    ) -> bool:
         """Whether another import of the user's file is done already"""
         return (
             await self._session.scalar(
@@ -91,7 +93,7 @@ class ProfileRepository(Repository):
             is not None
         )
 
-    async def changes(self, user_id: UUID) -> list[ProfileChange]:
+    async def list_changes(self, user_id: UUID) -> list[ProfileChange]:
         """The user's pending changes, the oldest first"""
         return list(
             (

@@ -13,7 +13,7 @@ from src.features.inbox.models import EmailThread
 
 
 class InboxRepository(Repository):
-    async def threads(
+    async def list_threads(
         self, user_id: UUID, thread_ids: list[str]
     ) -> Sequence[EmailThread]:
         """The user's triaged threads among these Gmail thread ids"""
@@ -26,7 +26,7 @@ class InboxRepository(Repository):
             )
         ).all()
 
-    async def save(
+    async def create_or_update_thread(
         self, user_id: UUID, thread_id: str, **triage: object
     ) -> EmailThread:
         """Insert or update the thread's triage in one upsert"""

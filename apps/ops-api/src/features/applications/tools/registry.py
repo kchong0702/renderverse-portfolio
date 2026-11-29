@@ -1,17 +1,20 @@
 from functools import partial
+from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from src.core.agent_runner import Tool, Tools
+from src.core.runners import ReadTool, Tool
 from src.features.applications.tools.applications import (
     ApplicationsRequest,
     applications,
 )
 
 
-def application_tools(factory: async_sessionmaker[AsyncSession]) -> Tools:
+def application_tools(factory: async_sessionmaker[AsyncSession]) -> list[Tool[Any]]:
     """The applications' tools"""
-    return {"applications": Tool(ApplicationsRequest, partial(applications, factory))}
+    return [
+        ReadTool("applications", ApplicationsRequest, partial(applications, factory))
+    ]
 
 
 __all__ = ["application_tools"]

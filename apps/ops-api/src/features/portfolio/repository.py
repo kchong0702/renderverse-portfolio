@@ -10,7 +10,7 @@ from src.features.portfolio.models import Asset, PortfolioRelease
 
 
 class PortfolioRepository(Repository):
-    async def releases(self, user_id: UUID) -> Sequence[PortfolioRelease]:
+    async def list_releases(self, user_id: UUID) -> Sequence[PortfolioRelease]:
         """The user's releases, latest first"""
         return (
             await self._session.scalars(
@@ -20,7 +20,7 @@ class PortfolioRepository(Repository):
             )
         ).all()
 
-    async def live(self, user_id: UUID) -> PortfolioRelease | None:
+    async def get_live_release(self, user_id: UUID) -> PortfolioRelease | None:
         """The user's live release, if any is published"""
         return await self._session.scalar(
             select(PortfolioRelease).where(
@@ -28,7 +28,7 @@ class PortfolioRepository(Repository):
             )
         )
 
-    async def lately_live(self, user_id: UUID) -> Sequence[PortfolioRelease]:
+    async def list_lately_live(self, user_id: UUID) -> Sequence[PortfolioRelease]:
         """The 3 releases live most recently; only going live or off changes one"""
         return (
             await self._session.scalars(
@@ -48,7 +48,7 @@ class PortfolioRepository(Repository):
                 )
             )
 
-    async def last_number(self, user_id: UUID) -> int:
+    async def get_last_number(self, user_id: UUID) -> int:
         """The user's highest release number, or 0 before the first"""
         return (
             await self._session.scalar(
@@ -59,7 +59,7 @@ class PortfolioRepository(Repository):
             or 0
         )
 
-    async def assets(self, user_id: UUID) -> Sequence[Asset]:
+    async def list_assets(self, user_id: UUID) -> Sequence[Asset]:
         """The user's files, latest first"""
         return (
             await self._session.scalars(
@@ -69,7 +69,7 @@ class PortfolioRepository(Repository):
             )
         ).all()
 
-    async def asset(self, user_id: UUID, sha256: str) -> Asset | None:
+    async def get_asset(self, user_id: UUID, sha256: str) -> Asset | None:
         """The user's file with this SHA-256, if uploaded"""
         return await self._session.scalar(
             select(Asset).where(Asset.user_id == user_id, Asset.sha256 == sha256)

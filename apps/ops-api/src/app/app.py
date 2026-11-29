@@ -58,12 +58,13 @@ def create_app(container: Container | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        container.run_coordinator().start()
         yield
-        await container.runner().aclose()
+        await container.run_coordinator().aclose()
+        await container.run_event_stream().aclose()
         await container.artifact().aclose()
         await container.engine().dispose()
         await container.ezcareer().aclose()
-        await container.store().aclose()
         await container.google().aclose()
         await container.job_source().aclose()
 
@@ -82,7 +83,8 @@ def create_app(container: Container | None = None) -> FastAPI:
     app.state.artifact = container.artifact()
     app.state.session_factory = container.session_factory()
     app.state.oauth_providers = container.oauth_providers()
-    app.state.runner = container.runner()
+    app.state.workflow_runner = container.workflow_runner()
+    app.state.ezcareer = container.ezcareer()
     app.state.google = container.google()
     app.state.storage = container.storage()
 

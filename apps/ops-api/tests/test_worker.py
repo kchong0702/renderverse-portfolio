@@ -5,7 +5,7 @@ from dependency_injector import providers
 
 from src import worker
 from src.app.container import Container
-from src.core.agent_runner import ToolExecutor
+from src.core.runners import ToolExecutor
 from src.db.queue import claim
 from src.features.imports.models import Import
 from tests.conftest import PREFIX, a2a_task, work

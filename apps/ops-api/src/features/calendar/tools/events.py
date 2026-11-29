@@ -7,9 +7,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.clients.google import GoogleClient
-from src.core.agent_runner import ToolError
 from src.core.config import GoogleSettings
 from src.core.exceptions import ServiceException
+from src.core.runners import ToolError
 from src.features.calendar.schemas import Events
 from src.features.calendar.service import token_events
 from src.features.google import GoogleService
@@ -35,7 +35,7 @@ async def events(
     before Google is called"""
     try:
         async with factory() as session, session.begin():
-            settings = await SettingsRepository(session).get(user_id)
+            settings = await SettingsRepository(session).get_user_settings(user_id)
             refresh_token = await GoogleService(session, client, config).refresh_token(
                 user_id
             )

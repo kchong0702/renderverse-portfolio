@@ -96,15 +96,15 @@ class PortfolioService:
         """Every release, latest first"""
         return [
             ReleaseRead.model_validate(release, from_attributes=True)
-            for release in await self._repository.releases(user_id)
+            for release in await self._repository.list_releases(user_id)
         ]
 
     async def draft(self, user_id: UUID) -> DraftRead:
         """What publishing now would change, and the number it would take"""
-        live = await self._repository.live(user_id)
+        live = await self._repository.get_live_release(user_id)
         return DraftRead(
             site_url=get_settings().portfolio.site_url or None,
-            number=await self._repository.last_number(user_id) + 1,
+            number=await self._repository.get_last_number(user_id) + 1,
             changes=_changes(
                 await self._snapshot(user_id),
                 live.snapshot
@@ -122,17 +122,17 @@ class PortfolioService:
     async def publish(self, user_id: UUID) -> ReleaseRead:
         """Store the draft as the next release and make it live"""
         await self._repository.lock(user_id)
-        live = await self._repository.live(user_id)
+        live = await self._repository.get_live_release(user_id)
         snapshot = await self._snapshot(user_id)
         if live is not None:
             if live.snapshot == snapshot:
                 raise Conflict(f"Nothing has changed since release {live.number}")
             live.live = False
             await self._session.flush()
-        release = await self._repository.add(
+        release = await self._repository.create(
             PortfolioRelease(
                 user_id=user_id,
-                number=await self._repository.last_number(user_id) + 1,
+                number=await self._repository.get_last_number(user_id) + 1,
                 snapshot=snapshot,
                 live=True,
             )
@@ -143,10 +143,12 @@ class PortfolioService:
     async def make_live(self, user_id: UUID, release_id: UUID) -> ReleaseRead:
         """Serve an earlier or later release instead of the live one"""
         await self._repository.lock(user_id)
-        release = await self._repository.owned(PortfolioRelease, user_id, release_id)
+        release = await self._repository.get_owned(
+            PortfolioRelease, user_id, release_id
+        )
         if release is None:
             raise NotFound("No such release")
-        live = await self._repository.live(user_id)
+        live = await self._repository.get_live_release(user_id)
         if live is not None:
             live.live = False
             await self._session.flush()
@@ -184,7 +186,7 @@ class PortfolioService:
 
     async def uploaded_file(self, user_id: UUID, sha256: str) -> tuple[Path, MediaType]:
         """Where the local storage keeps one of the user's files, and its type"""
-        asset = await self._repository.asset(user_id, sha256)
+        asset = await self._repository.get_asset(user_id, sha256)
         path = self._local().private_path(_private_key(user_id, sha256))
         if asset is None or path is None:
             raise NotFound("No such file")
@@ -197,9 +199,9 @@ class PortfolioService:
             != upload.size
         ):
             raise Conflict("The file has not been uploaded")
-        asset = await self._repository.asset(user_id, upload.sha256)
+        asset = await self._repository.get_asset(user_id, upload.sha256)
         if asset is None:
-            asset = await self._repository.add(
+            asset = await self._repository.create(
                 Asset(user_id=user_id, **upload.model_dump())
             )
         return self._asset_read(asset, await self._profile.entries(user_id))
@@ -209,12 +211,12 @@ class PortfolioService:
         entries = await self._profile.entries(user_id)
         return [
             self._asset_read(asset, entries)
-            for asset in await self._repository.assets(user_id)
+            for asset in await self._repository.list_assets(user_id)
         ]
 
     async def delete_asset(self, user_id: UUID, asset_id: UUID) -> None:
         """Delete a file no project shows; storage keeps it while a release shows it"""
-        asset = await self._repository.owned(Asset, user_id, asset_id)
+        asset = await self._repository.get_owned(Asset, user_id, asset_id)
         if asset is None:
             raise NotFound("No such file")
         for entry in await self._profile.entries(user_id):
@@ -224,7 +226,7 @@ class PortfolioService:
         await self._session.commit()
         if not any(
             _key(asset) in _media(release.snapshot)
-            for release in await self._repository.releases(user_id)
+            for release in await self._repository.list_releases(user_id)
         ):
             await self._storage.delete(_private_key(user_id, asset.sha256))
 
@@ -232,11 +234,11 @@ class PortfolioService:
         self, user_id: UUID, project_id: UUID, slot: MediaSlot, asset_id: UUID | None
     ) -> None:
         """Show a file as the project's image or video, or show none"""
-        project = await self._repository.owned(ProfileEntry, user_id, project_id)
+        project = await self._repository.get_owned(ProfileEntry, user_id, project_id)
         if project is None or project.kind is not EntryKind.PROJECT:
             raise NotFound("No such project")
         if asset_id is not None:
-            asset = await self._repository.owned(Asset, user_id, asset_id)
+            asset = await self._repository.get_owned(Asset, user_id, asset_id)
             if asset is None or asset.media_type.slot != slot:
                 raise InvalidInput(f"No such {slot}")
         setattr(project, f"{slot}_id", asset_id)
@@ -246,7 +248,7 @@ class PortfolioService:
         project on the site, archived or not"""
         urls = {
             asset.id: f"/{_key(asset)}"
-            for asset in await self._repository.assets(user_id)
+            for asset in await self._repository.list_assets(user_id)
         }
         return Snapshot(
             about=About.model_validate((await self._profile.get(user_id)).model_dump()),
@@ -276,7 +278,7 @@ class PortfolioService:
             )
         keep = {
             key
-            for recent in await self._repository.lately_live(release.user_id)
+            for recent in await self._repository.list_lately_live(release.user_id)
             for key in _media(recent.snapshot)
         }
         for key in await self._storage.public_keys(f"sites/{release.user_id}/media/"):

@@ -144,3 +144,13 @@ async def test_the_profession_is_the_target_roles_until_one_is_kept(client, harn
 
     assert before.json()["profession"] == "Backend engineer, Python"
     assert after.json()["profession"] == PROFESSION
+
+
+async def test_an_unreadable_copy_gives_a_clear_error(client, harness):
+    harness.outcomes = [_written({"headline": "not a field"})]
+
+    response = await client.post(
+        f"{PROFILE}/networking", json={"profession": PROFESSION}
+    )
+
+    assert response.status_code == 503

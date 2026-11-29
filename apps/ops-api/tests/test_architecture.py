@@ -1,15 +1,17 @@
 import ast
+import re
 from pathlib import Path
 
 SRC = Path(__file__).parent.parent / "src"
 
 _HARNESS_CALLERS = {
-    "src/core/agent_runner.py",
+    "src/core/runners",
+    "src/features/assistant/service.py",
     "src/clients/ezcareer",
     "src/app/container.py",
 }
-"""Where EzcareerClient may be named: the runner, its own package and the container
-that builds it"""
+"""The modules that may import EzcareerClient: the runners, the assistant's stop and
+summary calls, its own package and the container; settings reaches it via app.state"""
 
 
 def _imports(path: Path) -> set[str]:
@@ -33,6 +35,21 @@ def _names(path: Path) -> set[str]:
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
             names.add(node.value)
     return names
+
+
+def _modules(path: Path) -> set[str]:
+    """Every module the module imports"""
+    tree = ast.parse(path.read_text())
+    return {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    } | {
+        node.module
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module
+    }
 
 
 def _classes(root: Path) -> list[ast.ClassDef]:
@@ -94,7 +111,7 @@ def test_clients_implement_no_adapter_interface():
     assert offenders == set(), f"adapters in src/clients: {sorted(offenders)}"
 
 
-def test_only_the_agent_runner_talks_to_the_harness():
+def test_only_the_listed_modules_import_the_harness_client():
     offenders = [
         str(path.relative_to(SRC.parent))
         for path in SRC.rglob("*.py")
@@ -103,3 +120,44 @@ def test_only_the_agent_runner_talks_to_the_harness():
     ]
 
     assert offenders == [], f"modules importing EzcareerClient: {offenders}"
+
+
+def test_only_the_postgres_run_event_stream_reaches_its_storage():
+    allowed = {
+        "src/adapters/event_streams/run_event_stream/postgres.py",
+        "src/adapters/event_streams/run_event_stream/models.py",
+        "src/db/models.py",
+    }
+    offenders = {
+        f"{path.relative_to(SRC.parent)}: {name}"
+        for path in SRC.rglob("*.py")
+        if str(path.relative_to(SRC.parent)) not in allowed
+        for name in _names(path) | _modules(path)
+        if re.search(r"\bNOTIFY\b|\bLISTEN\b|agent_events|pg_notify", name)
+        or name.split(".")[0] == "asyncpg"
+        or name.split(".")[-1] == "AgentEvent"
+    }
+
+    assert offenders == set(), f"modules reaching the event stream: {sorted(offenders)}"
+
+
+def test_only_the_valkey_run_event_stream_imports_valkey():
+    offenders = [
+        str(path.relative_to(SRC.parent))
+        for path in SRC.rglob("*.py")
+        if str(path.relative_to(SRC.parent))
+        != "src/adapters/event_streams/run_event_stream/valkey.py"
+        and any(module.split(".")[0] == "valkey" for module in _modules(path))
+    ]
+
+    assert offenders == [], f"modules importing valkey: {offenders}"
+
+
+def test_the_agent_runner_never_reaches_the_coordinator():
+    runner = SRC / "core" / "runners" / "agent_runner.py"
+
+    assert not {
+        name
+        for name in _names(runner) | _modules(runner)
+        if "coordinator" in name.casefold()
+    }

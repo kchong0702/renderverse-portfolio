@@ -1,166 +1,109 @@
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from datetime import datetime
+from typing import Annotated
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from src.features.profile.schemas import ImportedEntry, ProfileLink
-from src.features.profile.types import FieldValue
+from src.clients.ezcareer import Step
+from src.db.base import as_utc
+from src.features.assistant.enums import Agent, MessageRole
+from src.features.profile.schemas import AgentProfile
 
 
-class ChatMessage(BaseModel):
+class SessionRead(BaseModel):
+    agent: Agent
+    """The agent the surface sends its turns to"""
+
+    thread_id: UUID
+    """The session's active thread"""
+
+
+class MessageChangeset(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    """The changeset's id"""
+
+    document_id: UUID
+    """The document its edits are for"""
+
+    created_at: datetime
+    """When the agent proposed it"""
+
+
+class ThreadMessageRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    """The message's id, which paging goes back from"""
+
+    role: MessageRole
+    """Who wrote it"""
+
+    text: str
+    """What the user wrote, or the agent's reply or question"""
+
+    created_at: Annotated[datetime, AfterValidator(as_utc)]
+    """When it was written"""
+
+    document_id: UUID | None
+    """The document it is about, if any"""
+
+    agent: str | None
+    """The agent that answered; None on a user's message"""
+
+    changesets: list[MessageChangeset]
+    """The changesets the agent proposed in the turn, the oldest first"""
+
+    steps: list[Step] | None
+    """The steps the turn ran; None on a user's message"""
+
+    failure: str | None
+    """Why the turn failed or was stopped; None otherwise"""
+
+
+class MessagePage(BaseModel):
+    messages: list[ThreadMessageRead]
+    """A page of the thread's messages, oldest first"""
+
+    has_more: bool
+    """Whether older messages are left"""
+
+
+class MessageSend(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
-    """What the user asks the assistant"""
+    """What the user asks the agent"""
 
 
-class AboutEdit(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    kind: Literal["about"]
-    """Set one of the user's details"""
-
-    field: Literal["name", "headline", "location", "email", "phone", "summary"]
-    """Which detail"""
-
-    value: str
-    """Its new value"""
+class ConsultantInput(AgentProfile):
+    desired_document_id: UUID
+    """The document the thread is about, which career-consultant works on"""
 
 
-class EntryEdit(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class StartedTurn(BaseModel):
+    document_id: UUID
+    """The document a career-consultant turn now works on"""
 
-    kind: Literal["entry"]
-    """Set one field of an existing role, education or project"""
-
-    fact: str
-    """The entry's fact id, such as role-<uuid>"""
-
-    field: Literal[
-        "title",
-        "organisation",
-        "location",
-        "start",
-        "end",
-        "summary",
-        "highlights",
-        "link",
-        "code_link",
-        "tools",
-    ]
-    """Which field"""
-
-    value: FieldValue
-    """Its new value: text, every line for highlights or tools, or None to clear"""
+    title: str
+    """Its name in the documents list"""
 
 
-class NewEntry(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class SkippedTurn(BaseModel):
+    document_id: UUID
+    """The document no turn was started on"""
 
-    kind: Literal["new_entry"]
-    """Add a role, education or project"""
-
-    entry: ImportedEntry
-    """The entry to add"""
-
-
-class NewSkill(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    kind: Literal["new_skill"]
-    """Add a skill"""
-
-    name: str
-    """The skill or spoken language"""
-
-    group: str = ""
-    """Heading it sits under"""
-
-
-class NewLink(ProfileLink):
-    kind: Literal["new_link"]
-    """Add a labelled link to the user's details"""
-
-
-ProfileEdit = Annotated[
-    AboutEdit | EntryEdit | NewEntry | NewSkill | NewLink, Field(discriminator="kind")
-]
-"""One change career-director proposes to the user's details"""
-
-
-class UpdateProfileArgs(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    edits: list[ProfileEdit] = Field(min_length=1)
-    """Every change to make"""
-
-    source: str = ""
-    """The title of the document the changes come from; empty when the user asked"""
-
-
-class ProfileSyncPreview(BaseModel):
-    edits: list[ProfileEdit]
-    """What syncing would change, saving nothing"""
-
-
-class ProfileUpdated(BaseModel):
-    saved: int
-    """How many changes were saved"""
-
-
-class ApprovalRow(BaseModel):
-    edit: ProfileEdit
-    """The change"""
-
-    entry: str | None
-    """The entry's organisation, else its title; None for any other change"""
-
-    current: FieldValue
-    """What the field holds now, read from the database; None for an addition"""
-
-
-class ProfileApproval(BaseModel):
-    status: Literal["profile_approval"] = "profile_approval"
-    """The run paused for the user to approve changes to their details"""
-
-    task_id: str
-    """The paused task; the decision goes back on it"""
-
-    source: str
-    """The title of the document the changes come from; empty when the user asked"""
-
-    rows: list[ApprovalRow]
-    """One row per change"""
-
-
-class ProfileSaved(BaseModel):
-    status: Literal["profile_saved"] = "profile_saved"
-    """The run saved changes to the user's details"""
-
-    saved: int
-    """How many"""
-
-
-class ProfileDecision(BaseModel):
-    approve: bool
-    """True saves the changes, False cancels them"""
-
-    message: str | None = Field(default=None, max_length=4000)
-    """What the user typed instead of approving; the model gets it as the reason"""
+    reason: str
+    """Why not"""
 
 
 __all__ = [
-    "AboutEdit",
-    "ApprovalRow",
-    "ChatMessage",
-    "EntryEdit",
-    "NewEntry",
-    "NewLink",
-    "NewSkill",
-    "ProfileApproval",
-    "ProfileDecision",
-    "ProfileEdit",
-    "ProfileSaved",
-    "ProfileSyncPreview",
-    "ProfileUpdated",
-    "UpdateProfileArgs",
+    "ConsultantInput",
+    "MessagePage",
+    "MessageSend",
+    "SessionRead",
+    "SkippedTurn",
+    "StartedTurn",
+    "ThreadMessageRead",
 ]

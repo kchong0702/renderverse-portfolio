@@ -33,7 +33,7 @@ async def saved_jobs(
     async for session in session_scope(factory):
         found = [
             JobRead.model_validate(job, from_attributes=True)
-            for job in await JobRepository(session).jobs(user_id)
+            for job in await JobRepository(session).list_jobs(user_id)
             if request.company is None
             or request.company.casefold() in job.company.casefold()
         ]
@@ -47,6 +47,7 @@ async def saved_jobs(
                 SavedJob(
                     **job.model_dump(
                         include={
+                            "id",
                             "title",
                             "company",
                             "location",

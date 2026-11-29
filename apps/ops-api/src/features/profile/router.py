@@ -48,7 +48,9 @@ def get_profile_run_service(
 ) -> ProfileRunService:
     """The service that runs agents on the profile through the agent runner, on the
     request's session"""
-    return ProfileRunService(session, profile, settings, request.app.state.runner)
+    return ProfileRunService(
+        session, profile, settings, request.app.state.workflow_runner
+    )
 
 
 ProfileRunServiceDep = Annotated[ProfileRunService, Depends(get_profile_run_service)]

@@ -8,7 +8,7 @@ from src.adapters.oauth_providers import OAuthProvider
 from src.app.actor import set_actor, user_actor
 from src.core.auth.enums import Role
 from src.core.auth.models import User
-from src.core.auth.service import AuthService
+from src.core.auth.service import AuthService, CurrentSession
 from src.core.config import get_settings
 from src.core.exceptions import Forbidden, Unauthorized
 from src.db.session import SessionDep
@@ -32,19 +32,29 @@ def get_oauth_providers(request: Request) -> dict[str, OAuthProvider]:
 OAuthProvidersDep = Annotated[dict[str, OAuthProvider], Depends(get_oauth_providers)]
 
 
-async def current_user(
+async def current_session(
     service: AuthServiceDep,
     token: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None,
-) -> User:
-    """The signed-in, enabled caller, who the request's writes are stamped with"""
+) -> CurrentSession:
+    """The signed-in, enabled caller's session, whose user stamps the request's
+    writes; the dev user in auth.dev_timezone while auth is disabled"""
     if not service.settings.enabled:
-        user = await service.dev_user()
+        session = CurrentSession(
+            user=await service.dev_user(), timezone=service.settings.dev_timezone
+        )
     else:
-        user = await service.resolve_session(token) if token else None
-        if user is None:
+        session = await service.resolve_session(token) if token else None
+        if session is None:
             raise Unauthorized("Sign in to continue")
-    set_actor(user_actor(user.id))
-    return user
+    set_actor(user_actor(session.user.id))
+    return session
+
+
+async def current_user(
+    session: Annotated[CurrentSession, Depends(current_session)],
+) -> User:
+    """The signed-in, enabled caller"""
+    return session.user
 
 
 CurrentUserDep = Annotated[User, Depends(current_user)]
@@ -66,6 +76,7 @@ __all__ = [
     "CurrentUserDep",
     "OAuthProvidersDep",
     "admin_user",
+    "current_session",
     "current_user",
     "get_auth_service",
     "get_oauth_providers",

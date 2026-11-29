@@ -3,14 +3,23 @@ from __future__ import annotations
 from uuid import UUID
 
 from document_schema import DocumentKind
+from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.agent_runner import AgentRunner
-from src.core.exceptions import Conflict, InvalidInput, NotFound
+from src.core.exceptions import (
+    Conflict,
+    InvalidInput,
+    NotFound,
+    ServiceUnavailable,
+)
 from src.core.logging import get_logger
+from src.core.runners import WorkflowRunner
 from src.db.base import utcnow
-from src.features.documents import DocumentChat, DocumentService
+from src.features.assistant.schemas import StartedTurn
+from src.features.assistant.service import AssistantService
+from src.features.documents import DocumentService, TailoredDocument
+from src.features.documents.models import Document
 from src.features.jobs.enums import JobStatus, Match, RunStatus, RunTrigger
 from src.features.jobs.models import Job, JobRun
 from src.features.jobs.repository import JobRepository
@@ -65,18 +74,18 @@ class JobService:
         profile: ProfileService,
         settings: SettingsService,
         documents: DocumentService,
-        chat: DocumentChat,
-        runner: AgentRunner,
+        assistant: AssistantService,
+        runner: WorkflowRunner,
     ):
         """Hold the session, a repository and the preferences on it, the profile,
-        settings and documents services, the document chat and the runner"""
+        settings, documents and assistant services and the runner"""
         self._session = session
         self._repository = JobRepository(session)
         self._preferences = PreferencesService(session)
         self._profile = profile
         self._settings = settings
         self._documents = documents
-        self._chat = chat
+        self._assistant = assistant
         self._runner = runner
 
     async def jobs(self, user_id: UUID) -> JobList:
@@ -84,7 +93,7 @@ class JobService:
         many picks are new"""
         jobs = [
             JobRead.model_validate(job, from_attributes=True)
-            for job in await self._repository.jobs(user_id)
+            for job in await self._repository.list_jobs(user_id)
         ]
         return JobList(
             jobs=jobs,
@@ -95,7 +104,7 @@ class JobService:
 
     async def job(self, user_id: UUID, job_id: UUID) -> JobRead:
         """One of the user's jobs; NotFound when it is not theirs"""
-        row = await self._repository.owned(Job, user_id, job_id)
+        row = await self._repository.get_owned(Job, user_id, job_id)
         if row is None:
             raise NotFound("No such job")
         return JobRead.model_validate(row, from_attributes=True)
@@ -104,7 +113,7 @@ class JobService:
         """Store a posting, and whether it is new; one already stored under its
         external_id is refreshed in place and keeps its status"""
         stored = (
-            await self._repository.job_at_source(user_id, job.external_id)
+            await self._repository.get_job_at_source(user_id, job.external_id)
             if job.external_id
             else None
         )
@@ -112,13 +121,13 @@ class JobService:
         for field, value in job.model_dump(exclude={"analysis"}).items():
             setattr(row, field, value)
         row.analysis = job.analysis
-        await self._repository.add(row)
+        await self._repository.create(row)
         return JobRead.model_validate(row, from_attributes=True), stored is None
 
     async def update(self, user_id: UUID, job_id: UUID, patch: JobUpdate) -> JobRead:
         """Save, dismiss or return a job to the picks, rename one added by hand, or
         mark it opened; InvalidInput when renaming a found job"""
-        row = await self._repository.owned(Job, user_id, job_id)
+        row = await self._repository.get_owned(Job, user_id, job_id)
         if row is None:
             raise NotFound("No such job")
         if (
@@ -137,7 +146,7 @@ class JobService:
 
     async def delete(self, user_id: UUID, job_id: UUID) -> None:
         """Remove one of the user's jobs; NotFound when it is not theirs"""
-        row = await self._repository.owned(Job, user_id, job_id)
+        row = await self._repository.get_owned(Job, user_id, job_id)
         if row is None:
             raise NotFound("No such job")
         await self._repository.delete(row)
@@ -146,7 +155,7 @@ class JobService:
         self, user_id: UUID, job_id: UUID, analysis: FitAnalysis
     ) -> JobRead:
         """Replace how a job fits the profile"""
-        row = await self._repository.owned(Job, user_id, job_id)
+        row = await self._repository.get_owned(Job, user_id, job_id)
         if row is None:
             raise NotFound("No such job")
         row.analysis = analysis
@@ -155,7 +164,7 @@ class JobService:
     async def latest_run(self, user_id: UUID) -> JobRunRead:
         """The user's most recently queued run with its status; NotFound before the
         first"""
-        run = await self._repository.latest_run(user_id)
+        run = await self._repository.get_latest_run(user_id)
         if run is None:
             raise NotFound("The job agent has not run yet")
         return JobRunRead.model_validate(run, from_attributes=True)
@@ -166,7 +175,7 @@ class JobService:
         """Queue a run of find-jobs for a worker; Conflict while one with the same
         trigger is queued"""
         try:
-            queued = await self._repository.queue_run(
+            queued = await self._repository.create_queued_run(
                 user_id, trigger, run.search, run.run_after
             )
         except IntegrityError as error:
@@ -176,7 +185,7 @@ class JobService:
     async def find(self, user_id: UUID, search: JobSearch | None) -> JobRunRead:
         """Queue a manual run of find-jobs on the search; Conflict while a run is
         running or a manual one is queued"""
-        if await self._repository.running(user_id):
+        if await self._repository.has_running_run(user_id):
             raise Conflict("The job agent is already running")
         return await self.queue_run(
             user_id, RunTrigger.MANUAL, JobRunCreate(search=search)
@@ -185,7 +194,7 @@ class JobService:
     async def cancel_run(self, user_id: UUID, run_id: UUID) -> None:
         """Remove one of the user's queued runs; NotFound when it is not theirs,
         Conflict once a worker has taken it or it ended"""
-        row = await self._repository.owned(JobRun, user_id, run_id)
+        row = await self._repository.get_owned(JobRun, user_id, run_id)
         if row is None:
             raise NotFound("No such run")
         if row.status is not RunStatus.QUEUED:
@@ -237,10 +246,9 @@ class JobService:
         profile = await self._profile.agent_profile(user_id)
         metadata = await self._settings.run_metadata(user_id)
         await self._session.commit()
-        reply = await self._runner.run(
+        output = await self._runner.run_workflow(
             user_id,
             "analyse-job",
-            AnalyseJobOutput,
             data=AnalyseJobInput(
                 url=job.url,
                 profile_facts=profile.profile_facts,
@@ -248,11 +256,17 @@ class JobService:
             ),
             metadata=metadata,
         )
+        try:
+            reply = AnalyseJobOutput.model_validate(output)
+        except ValidationError as error:
+            raise ServiceUnavailable(
+                "ezcareer-harness did not answer analyse-job; try again later"
+            ) from error
         return await self.analyse(user_id, job_id, reply.analysis)
 
-    async def tailor(self, user_id: UUID, job_id: UUID) -> TailorRead:
-        """Copy the master résumé, and the master cover letter when there is one, for
-        the job, then start each copy's chat turn tailoring it; Conflict without one"""
+    async def _copies(self, user_id: UUID, job_id: UUID) -> list[tuple[Document, str]]:
+        """The job's copies of the master résumé and any master cover letter, each with
+        the request tailoring it; Conflict without a master résumé"""
         job = await self.job(user_id, job_id)
         name = job.company or job.title
         resume = await self._documents.copy_for_job(
@@ -265,16 +279,26 @@ class JobService:
         letter = await self._documents.copy_for_job(
             user_id, job_id, DocumentKind.COVER_LETTER, f"Cover letter for {name}"[:200]
         )
-        return TailorRead(
-            resume=await self._chat.tailor(
-                user_id, resume, _tailor_request(job, "résumé")
-            ),
-            cover_letter=await self._chat.tailor(
-                user_id, letter, _tailor_request(job, "cover letter")
+        return [
+            (document, _tailor_request(job, kind))
+            for document, kind in [(resume, "résumé"), (letter, "cover letter")]
+            if document
+        ]
+
+    async def tailor(self, user_id: UUID, job_id: UUID, timezone: str) -> TailorRead:
+        """Start a turn tailoring each of the job's copies on its own thread, saying of
+        each whether one now tailors it; the error that stops one starting"""
+        resume, *letter = [
+            TailoredDocument(
+                document_id=document.id,
+                tailoring=isinstance(
+                    await self._assistant.edit(user_id, document, request, timezone),
+                    StartedTurn,
+                ),
             )
-            if letter
-            else None,
-        )
+            for document, request in await self._copies(user_id, job_id)
+        ]
+        return TailorRead(resume=resume, cover_letter=letter[0] if letter else None)
 
 
 __all__ = ["JobService"]

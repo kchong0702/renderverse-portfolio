@@ -17,7 +17,7 @@ ACTIVE = (ImportStatus.QUEUED, ImportStatus.PROCESSING)
 
 
 class ImportRepository(Repository):
-    async def file(
+    async def create_or_update_file(
         self, user_id: UUID, sha256: str, media_type: str, size: int, filename: str
     ) -> File:
         """The user's file with this sha256, inserted the first time and named after
@@ -43,7 +43,7 @@ class ImportRepository(Repository):
             ).returning(File)
         )
 
-    async def latest(
+    async def get_latest(
         self, user_id: UUID, file_id: UUID, source: ImportSource
     ) -> Import | None:
         """The user's latest import of the file from the source, if any"""
@@ -58,7 +58,7 @@ class ImportRepository(Repository):
             .limit(1)
         )
 
-    async def imports(
+    async def list_imports(
         self, user_id: UUID, source: ImportSource | None
     ) -> Sequence[Import]:
         """The user's imports from the source, or every source, the latest first"""
@@ -69,7 +69,7 @@ class ImportRepository(Repository):
             await self._session.scalars(query.order_by(Import.created_at.desc()))
         ).all()
 
-    async def active(self, user_id: UUID) -> Sequence[Import]:
+    async def list_active(self, user_id: UUID) -> Sequence[Import]:
         """The user's queued and processing imports, the oldest first"""
         return (
             await self._session.scalars(
@@ -79,7 +79,9 @@ class ImportRepository(Repository):
             )
         ).all()
 
-    async def abandon(self, user_id: UUID, source: ImportSource) -> None:
+    async def update_active_to_abandoned(
+        self, user_id: UUID, source: ImportSource
+    ) -> None:
         """Abandon the user's queued and processing imports from the source"""
         await self._session.execute(
             update(Import)
@@ -92,13 +94,15 @@ class ImportRepository(Repository):
             .execution_options(synchronize_session="fetch")
         )
 
-    async def queue(self, user_id: UUID, file_id: UUID, source: ImportSource) -> Import:
+    async def create_queued_import(
+        self, user_id: UUID, file_id: UUID, source: ImportSource
+    ) -> Import:
         """Insert a queued import of the file inside a savepoint, a Documents one
         after abandoning the user's Documents imports still queued or processing"""
         async with self._session.begin_nested():
             if source is ImportSource.DOCUMENTS:
-                await self.abandon(user_id, source)
-            return await self.add(
+                await self.update_active_to_abandoned(user_id, source)
+            return await self.create(
                 Import(user_id=user_id, file_id=file_id, source=source)
             )
 

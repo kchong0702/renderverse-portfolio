@@ -200,6 +200,10 @@ class AuthSettings(BaseModel):
     dev_email: str = "owner@localhost"
     """Who a request acts as while auth is disabled"""
 
+    dev_timezone: str = "UTC"
+    """The IANA time zone a request's messages are written in while auth is
+    disabled"""
+
     web_url: str = "http://localhost:5174"
     """Where ops-web is served; OAuth callbacks and redirects go through it"""
 
@@ -312,12 +316,43 @@ class EzcareerSettings(BaseModel):
     """How often a reader checks a run it heard nothing about, in case a notification
     was missed"""
 
-    stores: Literal["memory", "postgres"] = "memory"
-    """Where agent runs are kept: memory serves one ops-api process, postgres
-    lets any process replay and follow them"""
+    reconnect_seconds: float = Field(default=600, gt=0)
+    """How long a run keeps reaching the harness again after losing it before it
+    fails"""
+
+    reconnect_initial_wait_seconds: float = Field(default=1, ge=0)
+    """The wait before the second try to reach the harness again, doubling with
+    each try after"""
+
+    reconnect_max_wait_seconds: float = Field(default=30, ge=0)
+    """The longest wait between two tries to reach the harness again"""
+
+    stop_wait_seconds: float = Field(default=10, gt=0)
+    """How long a new turn waits for a task ops-api gave up following to stop"""
+
+    heartbeat_seconds: float = Field(default=10, gt=0)
+    """How often a process marks the runs it owns as alive"""
+
+    dead_after_seconds: float = Field(default=30, gt=0)
+    """How long a run's process may miss its heartbeats before another takes it over"""
+
+    sweep_seconds: float = Field(default=15, gt=0)
+    """How often a process looks for runs whose process went quiet"""
 
     prices: list[ModelPrice] = []
     """Each model's list prices over time, which cost each model call"""
+
+    event_stream: Literal["postgres", "valkey"] = "postgres"
+    """Which keeps run events and wakes their readers: Postgres, or Valkey streams
+    at valkey.url"""
+
+
+class ValkeySettings(BaseModel):
+    model_config = {"extra": "forbid", "frozen": True}
+
+    url: SecretStr = SecretStr("")
+    """Valkey URL, such as valkey://host:6379/0; needed when ezcareer.event_stream is
+    valkey"""
 
 
 class JobsSettings(BaseModel):
@@ -529,6 +564,9 @@ class Settings(BaseSettings):
     ezcareer: EzcareerSettings = Field(default_factory=EzcareerSettings)
     """Where ops-api reaches ezcareer-harness"""
 
+    valkey: ValkeySettings = Field(default_factory=ValkeySettings)
+    """Valkey, which can keep run events"""
+
     jobs: JobsSettings = Field(default_factory=JobsSettings)
     """Which job source searches for the user"""
 
@@ -563,6 +601,18 @@ class Settings(BaseSettings):
             raise ValueError(
                 "auth.enabled is False, which needs app.env dev and a localhost "
                 f"auth.web_url, not {self.app.env} and {self.auth.web_url}"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _valkey_stream_needs_a_url(self) -> Settings:
+        """Refuse a Valkey event stream without valkey.url"""
+        if (
+            self.ezcareer.event_stream == "valkey"
+            and not self.valkey.url.get_secret_value()
+        ):
+            raise ValueError(
+                "ezcareer.event_stream is valkey, which needs OPS_API_VALKEY__URL"
             )
         return self
 
@@ -613,6 +663,7 @@ __all__ = [
     "R2Settings",
     "Settings",
     "StorageSettings",
+    "ValkeySettings",
     "WorkerSettings",
     "get_settings",
     "reload_settings",
