@@ -150,6 +150,23 @@ class RendererSettings(BaseModel):
     """Longest one render may take"""
 
 
+class DownloadSettings(BaseModel):
+    model_config = {"extra": "forbid", "frozen": True}
+
+    allowed_hosts: list[str] = []
+    """Hosts an asset may be downloaded from over https, such as R2's S3 host"""
+
+    local_host: str = ""
+    """The local-dev ops-api's host:port, downloaded from over http though it is a
+    loopback address; empty for none"""
+
+    max_bytes: int = Field(default=10 * 1024 * 1024, gt=0)
+    """The largest asset downloaded"""
+
+    timeout_s: float = Field(default=10, gt=0)
+    """Longest one download may take"""
+
+
 class LibreOfficeSettings(BaseModel):
     model_config = {"extra": "forbid", "frozen": True}
 
@@ -187,6 +204,9 @@ class Settings(BaseSettings):
 
     libreoffice: LibreOfficeSettings = Field(default_factory=LibreOfficeSettings)
     """LibreOffice, which converts Word files to PDF"""
+
+    download: DownloadSettings = Field(default_factory=DownloadSettings)
+    """Downloading the assets a render request sends no bytes for"""
 
     @classmethod
     @override

@@ -114,16 +114,43 @@ def test_a_render_past_its_timeout_is_a_504(
     assert response.status_code == 504
 
 
+def test_an_asset_sent_without_bytes_is_downloaded_from_its_uri(
+    client: TestClient, body: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = []
+
+    async def download(file: str, uri: str, media_type: str, settings: Any) -> bytes:
+        asked.append((file, uri, media_type))
+        return PNG
+
+    monkeypatch.setattr(service, "download_asset", download)
+
+    response = client.post(URL, json={**body, "assets": {}})
+
+    assert response.status_code == 200, response.text
+    assert asked == [(PHOTO, "s3://photo", "image/png")]
+
+
+def test_an_asset_that_cannot_be_downloaded_is_a_422(
+    client: TestClient, body: dict[str, Any]
+) -> None:
+    response = client.post(URL, json={**body, "assets": {}})
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == f"{PHOTO}: only https URLs are downloaded"
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [
-        ({"assets": {}}, "assets have no bytes"),
+        ({"assets": {}}, "assets have neither bytes nor a uri"),
         ({"assets": {PHOTO: base64.b64encode(b"other").decode()}}, "do not hash to"),
     ],
 )
 def test_asset_bytes_must_match_the_document(
     client: TestClient, body: dict[str, Any], change: dict, message: str
 ) -> None:
+    body["document"]["assets"][PHOTO]["uri"] = None
     response = client.post(URL, json={**body, **change})
 
     assert response.status_code == 422
