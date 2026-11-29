@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   MAX_RECONNECTS,
+  Replies,
   sendRefused,
   useAnswerTask,
   useClearConversation,
@@ -121,14 +122,7 @@ function Turn({
                 t("assistant.thinking")}
         </span>
       )}
-      {turn.parts.map(
-        (part, index) =>
-          part.kind === "text" && (
-            <p key={index} className="m-0 whitespace-pre-wrap">
-              {part.text}
-            </p>
-          ),
-      )}
+      <Replies turn={turn} />
       {changes && pending && (
         <ChangeList document={document} pending={pending} />
       )}

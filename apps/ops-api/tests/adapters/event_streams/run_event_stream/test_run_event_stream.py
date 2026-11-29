@@ -72,7 +72,7 @@ async def open_stream(
         opened.append(
             postgres_event_stream(postgres_engine, SETTINGS)
             if postgres_engine is not None
-            else ValkeyRunEventStream(VALKEY_URL)
+            else ValkeyRunEventStream(VALKEY_URL, SETTINGS)
         )
         return opened[-1]
 

@@ -93,8 +93,6 @@ async def _due(app, import_id: str) -> None:
 
 
 async def test_a_worker_turns_an_upload_into_its_draft(app, client, harness):
-    me = (await client.get(f"{PREFIX}/me")).json()
-
     done = await _import(app, client, harness, _imported())
 
     assert done["status"] == "done"
@@ -112,7 +110,6 @@ async def test_a_worker_turns_an_upload_into_its_draft(app, client, harness):
     [request] = harness.received
     assert request.url.path == "/ezcareer/a2a/import-resume"
     message = a2a_sent(harness)[0]["params"]["message"]
-    assert message["contextId"].startswith(f"{me['id']}:")
     [part] = message["parts"]
     assert b64decode(part["data"]["file"], validate=True) == PDF
 

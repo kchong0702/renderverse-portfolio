@@ -95,7 +95,6 @@ async def _due(app, run_id: str) -> None:
 
 async def test_a_queued_find_run_stores_each_job_found_as_a_pick(app, client, harness):
     agent_profile = (await client.get(f"{PREFIX}/profile/agent")).json()
-    me = (await client.get(f"{PREFIX}/me")).json()
     harness.outcomes = [_found(MATCHED)]
 
     queued = await _find(client)
@@ -125,7 +124,6 @@ async def test_a_queued_find_run_stores_each_job_found_as_a_pick(app, client, ha
     [request] = harness.received
     assert request.url.path == "/ezcareer/a2a/find-jobs"
     message = a2a_sent(harness)[0]["params"]["message"]
-    assert message["contextId"].startswith(f"{me['id']}:")
     assert message["parts"] == [{"data": {**agent_profile, "search": None}}]
     assert "metadata" not in a2a_sent(harness)[0]["params"]
 

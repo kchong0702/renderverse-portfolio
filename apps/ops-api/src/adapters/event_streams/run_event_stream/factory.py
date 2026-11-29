@@ -18,7 +18,7 @@ def create_run_event_stream(
         case "postgres":
             return PostgresRunEventStream(sessions, settings)
         case "valkey":
-            return ValkeyRunEventStream(valkey.url.get_secret_value())
+            return ValkeyRunEventStream(valkey.url.get_secret_value(), settings)
 
 
 __all__ = ["create_run_event_stream"]

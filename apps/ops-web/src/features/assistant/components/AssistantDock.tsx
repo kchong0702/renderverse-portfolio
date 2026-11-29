@@ -40,6 +40,7 @@ import {
   useSmoothText,
   useStop,
 } from "../hooks/useAssistant";
+import Replies from "./Replies";
 import {
   useAssistantStore,
   type AssistantTurn,
@@ -779,14 +780,6 @@ function ProposedEdits({
   );
 }
 
-function Reply({ text, streaming }: { text: string; streaming: boolean }) {
-  return (
-    <p className="text-ink m-0 text-sm whitespace-pre-wrap">
-      {useSmoothText(text, streaming)}
-    </p>
-  );
-}
-
 function Turn({
   chat,
   turn,
@@ -874,20 +867,7 @@ function Turn({
           </>
         )
       )}
-      {turn.parts.map(
-        (part, index) =>
-          part.kind === "text" && (
-            <Reply
-              key={index}
-              text={part.text}
-              streaming={
-                running &&
-                index === turn.parts.length - 1 &&
-                turn.connection.status === "connected"
-              }
-            />
-          ),
-      )}
+      <Replies turn={turn} className="text-ink text-sm" />
       {proposed.map((part) => (
         <ProposedEdits
           key={part.changesetId}
