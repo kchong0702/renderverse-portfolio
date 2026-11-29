@@ -3,21 +3,6 @@ from typing import Any
 
 from valkey.asyncio import Valkey
 
-_APPEND = """
-if redis.call('EXISTS', KEYS[3]) == 1 then
-  return 0
-end
-local seq = redis.call('INCR', KEYS[2])
-redis.call('XADD', KEYS[1], seq .. '-0', 'data', ARGV[1])
-return seq
-"""
-
-_END = """
-if redis.call('SET', KEYS[3], 1, 'NX') then
-  redis.call('XADD', KEYS[1], (redis.call('GET', KEYS[2]) or '0') .. '-1', 'end', 1)
-end
-"""
-
 
 def _keys(run_id: str) -> list[str]:
     """The run's event stream, seq counter and ended flag, in one cluster slot"""
@@ -35,10 +20,25 @@ class ValkeyRunEventStream:
         self._client = Valkey.from_url(url, decode_responses=True)
         """The connections to Valkey"""
 
-        self._append = self._client.register_script(_APPEND)
+        self._append = self._client.register_script(
+            """
+            if redis.call('EXISTS', KEYS[3]) == 1 then
+              return 0
+            end
+            local seq = redis.call('INCR', KEYS[2])
+            redis.call('XADD', KEYS[1], seq .. '-0', 'data', ARGV[1])
+            return seq
+            """
+        )
         """Adds the run's next event as {seq}-0 unless the run has ended"""
 
-        self._end = self._client.register_script(_END)
+        self._end = self._client.register_script(
+            """
+            if redis.call('SET', KEYS[3], 1, 'NX') then
+              redis.call('XADD', KEYS[1], (redis.call('GET', KEYS[2]) or '0') .. '-1', 'end', 1)
+            end
+            """
+        )
         """Marks the run ended and adds a {seq}-1 entry that wakes its readers"""
 
     async def append(self, run_id: str, data: dict[str, Any]) -> None:
