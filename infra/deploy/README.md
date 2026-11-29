@@ -15,7 +15,7 @@ Each app has its own workflow. On a push to `main` that changes the app, it buil
 | `build-ezbot.yml`            | `ezbot` and `ezbot-laya` | `apps/ezbot-harness/Dockerfile`, `ezbot` and `laya`      | `apps/ezbot-harness/`, `pyproject.toml`, `uv.lock`                                                                                                                         |
 | `build-renderverse.yml`      | `renderverse-spa`        | none: `nx run renderverse:build`, then `oras push dist/` | `apps/renderverse/`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `nx.json`                                                                                    |
 
-Every workflow also runs when its own file changes, and the image workflows when the reusable [`_build-image.yml`](../../.github/workflows/_build-image.yml) they call changes. ops-worker runs the ops-api image, so it has no image of its own.
+Every workflow also runs when its own file changes, and the image workflows when [`reusable-build-image.yml`](../../.github/workflows/reusable-build-image.yml) they call changes. ops-worker runs the ops-api image, so it has no image of its own.
 
 ## The renderverse artifact
 

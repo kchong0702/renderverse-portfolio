@@ -10,7 +10,7 @@ on:
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - .github/workflows/build-ops-web.yml
-      - .github/workflows/_build-image.yml
+      - .github/workflows/reusable-build-image.yml
   workflow_dispatch:
 
 concurrency:
@@ -22,7 +22,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: ./.github/workflows/_build-image.yml
+    uses: ./.github/workflows/reusable-build-image.yml
     with:
       image: ops-web
       dockerfile: apps/ops-web/Dockerfile
