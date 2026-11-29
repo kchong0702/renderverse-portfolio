@@ -107,11 +107,11 @@ async def delete_import(
 
 
 @router.post("/photo/uploads")
-async def request_photo_upload(
+async def sign_photo_upload(
     upload: PhotoUpload, user: CurrentUserDep, service: DocumentServiceDep
 ) -> UploadTarget:
     """Where to PUT a résumé photo; 422 for a type or size documents don't take"""
-    return service.photo_upload(user.id, upload)
+    return service.sign_photo_upload(user.id, upload)
 
 
 @router.get("/{document_id}")

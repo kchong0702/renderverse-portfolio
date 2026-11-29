@@ -317,7 +317,7 @@ class DocumentService:
             )
         )
 
-    def photo_upload(self, user_id: UUID, upload: PhotoUpload) -> UploadTarget:
+    def sign_photo_upload(self, user_id: UUID, upload: PhotoUpload) -> UploadTarget:
         """Where the browser uploads a photo, straight to storage"""
         return self._storage.upload_target(
             f"{user_id}/{upload.sha256}",
