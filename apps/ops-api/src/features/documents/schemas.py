@@ -42,6 +42,8 @@ class DocumentEdits(BaseModel):
 
 
 class PhotoUpload(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     """Hex SHA-256 of the photo, worked out in the browser"""
 
