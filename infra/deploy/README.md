@@ -1,6 +1,6 @@
 # Deployment
 
-This repository builds the images and the renderverse site, and it never deploys them. The backend runs from Docker images on one homelab VM, `blacksite`, and renderverse is a static site on Cloudflare Pages. Deploys run from the blacksite-homelab repository: its `deploy.yml` workflow, started by hand, runs Ansible's `compose_app` role, which copies this repository's compose files to the VM at a commit, writes the `.env` files, sets the image variables below, pulls the images and starts them. It also pulls the renderverse artifact by digest and uploads it to Pages with wrangler.
+This repository builds the images and the renderverse site, and it never deploys them. The backend runs from Docker images on one homelab VM, `blacksite`, and renderverse is a static site on Cloudflare Pages. Deploys run from the blacksite-homelab repository: its `deploy-app.yml` workflow, started by hand, runs Ansible's `compose_app` role, which copies this repository's compose files to the VM at a commit, writes the `.env` files, sets the image variables below, pulls the images and starts them. It also pulls the renderverse artifact by digest and uploads it to Pages with wrangler.
 
 ## Image builds
 
