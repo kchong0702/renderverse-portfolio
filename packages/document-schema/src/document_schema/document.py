@@ -65,8 +65,9 @@ class Asset(BaseModel):
     media_type: MediaType
     """Kind of image"""
 
-    uri: str
-    """Where ops keeps the file"""
+    uri: str | None = None
+    """A short-lived download URL ops signs into each copy it hands out; None as
+    stored"""
 
 
 class Document(BaseModel):

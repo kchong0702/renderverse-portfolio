@@ -31,6 +31,7 @@ dependencies = [
     "langgraph-checkpoint-postgres>=3.2.1",
     "psycopg[binary,pool]>=3.3.9",
     "sqlalchemy[asyncio]>=2.1.8",
+    "pypdfium2>=5.15.1",
 ]
 
 [tool.uv.sources]

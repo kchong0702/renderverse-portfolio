@@ -188,14 +188,16 @@ def _model(*replies: AIMessage) -> ScriptedChatModel:
     )
 
 
-def _agent(model: ScriptedChatModel) -> CompiledStateGraph:
+def _agent(
+    model: ScriptedChatModel, sent: list[httpx.Request] | None = None
+) -> CompiledStateGraph:
     artifact_service = ArtifactServiceClient(
         httpx.AsyncClient(
             transport=httpx.MockTransport(
                 lambda request: (
                     _templates(request)
                     if request.url.path == "/v1/templates"
-                    else _print(request, sent=[])
+                    else _print(request, sent=[] if sent is None else sent)
                 )
             ),
             base_url="http://artifact-service",
@@ -241,11 +243,11 @@ def _unread() -> CareerConsultantState:
 
 
 async def _answered(
-    model: ScriptedChatModel, *answers: object
+    model: ScriptedChatModel, *answers: object, sent: list[httpx.Request] | None = None
 ) -> tuple[list[object], CareerConsultantState]:
     """Runs the agent from the unread state, answering each pause in turn; returns
     what each pause asked and the final state"""
-    agent = _agent(model).copy(update={"checkpointer": InMemorySaver()})
+    agent = _agent(model, sent).copy(update={"checkpointer": InMemorySaver()})
     thread = {"configurable": {"thread_id": "t1"}}
     result = await agent.ainvoke(_unread(), thread)
     asked: list[object] = []
@@ -271,7 +273,13 @@ async def test_read_document_asks_ops_api_for_the_document_and_keeps_what_it_rea
     assert json.loads(
         read.removeprefix("<document untrusted>").removesuffix("</document>")
     ) == {
-        "document": _loaded()["document"],
+        "document": _loaded()["document"]
+        | {
+            "assets": {
+                file: {"media_type": asset["media_type"]}
+                for file, asset in _loaded()["document"]["assets"].items()
+            }
+        },
         "pdf_lines": [
             {"id": line.id, "text": line.text} for line in state["pdf_lines"]
         ],
@@ -297,10 +305,12 @@ async def test_a_read_then_a_proposal_saves_the_changeset_on_the_states_document
     asked, result = await _answered(
         _model(_call("read_document"), _propose(GOOD_EDIT), DONE),
         _loaded(),
+        _loaded(),
         {"changeset_id": "cs-saved"},
     )
 
     assert [(a["execute_tool"], a["document_id"]) for a in asked] == [
+        ("read_document", "doc-1"),
         ("read_document", "doc-1"),
         ("propose_changeset", "doc-1"),
     ]
@@ -348,6 +358,7 @@ async def test_copy_for_job_asks_once_per_call_and_works_on_the_copy_from_then_o
     asked, result = await _answered(
         _model(copy, _propose(GOOD_EDIT), DONE),
         _copied(copy_id),
+        _loaded(),
         {"changeset_id": "cs-saved"},
     )
     again, _ = await _answered(_model(copy, DONE), _copied(copy_id))
@@ -360,10 +371,10 @@ async def test_copy_for_job_asks_once_per_call_and_works_on_the_copy_from_then_o
         "copy_id": copy_id,
     }
     assert again == asked[:1]
-    assert (asked[1]["execute_tool"], asked[1]["document_id"]) == (
-        "propose_changeset",
-        copy_id,
-    )
+    assert [(a["execute_tool"], a["document_id"]) for a in asked[1:]] == [
+        ("read_document", copy_id),
+        ("propose_changeset", copy_id),
+    ]
     assert (result["desired_document_id"], result["actual_document_id"]) == (
         copy_id,
         copy_id,
@@ -385,14 +396,15 @@ async def test_copy_for_job_moves_to_the_copy_ops_api_returns_and_can_start_over
         _model(copy, _propose(GOOD_EDIT), DONE),
         _copied("existing-copy")
         | {"title": "Backend résumé for Northwind Labs", "made": False},
+        _loaded(),
         {"changeset_id": "cs-saved"},
     )
 
     assert (asked[0]["start_over"], asked[0]["document_id"]) == (True, "doc-1")
-    assert (asked[1]["execute_tool"], asked[1]["document_id"]) == (
-        "propose_changeset",
-        "existing-copy",
-    )
+    assert [(a["execute_tool"], a["document_id"]) for a in asked[1:]] == [
+        ("read_document", "existing-copy"),
+        ("propose_changeset", "existing-copy"),
+    ]
     assert (result["desired_document_id"], result["actual_document_id"]) == (
         "existing-copy",
         "existing-copy",
@@ -549,6 +561,8 @@ async def test_trace_records_each_check_round_and_the_agent_hash(
     )
     thread = {"configurable": {"thread_id": "t1"}}
     proposing = await agent.ainvoke(_state() | {"desired_document_id": "doc-1"}, thread)
+    while proposing["__interrupt__"][0].value["execute_tool"] == "read_document":
+        proposing = await agent.ainvoke(Command(resume=_loaded()), thread)
     tracing.shutdown_tracing()
 
     [exporter] = span_exporters
@@ -568,3 +582,59 @@ async def test_trace_records_each_check_round_and_the_agent_hash(
         if "metadata" in span.attributes
     }
     assert AGENT.hash in hashes
+
+
+def _signed(uri: str) -> dict[str, JsonValue]:
+    """ops-api's read_document answer with the photo's URL signed as uri"""
+    loaded = _loaded()
+    loaded["document"]["assets"] = {
+        file: asset | {"uri": uri}
+        for file, asset in loaded["document"]["assets"].items()
+    }
+    return loaded
+
+
+async def test_the_page_check_prints_with_the_url_signed_for_the_proposal():
+    sent: list[httpx.Request] = []
+
+    asked, result = await _answered(
+        _model(_call("read_document"), _propose(GOOD_EDIT), DONE),
+        _signed("https://r2.example/photo?expired"),
+        _signed("https://r2.example/photo?fresh"),
+        {"changeset_id": "cs-saved"},
+        sent=sent,
+    )
+
+    assert [a["execute_tool"] for a in asked] == [
+        "read_document",
+        "read_document",
+        "propose_changeset",
+    ]
+    assert sent
+    assert {
+        asset["uri"]
+        for request in sent
+        for asset in json.loads(request.content)["document"]["assets"].values()
+    } == {"https://r2.example/photo?fresh"}
+    assert {asset.uri for asset in result["document"].assets.values()} == {
+        "https://r2.example/photo?fresh"
+    }
+
+
+async def test_a_document_edited_since_the_read_is_checked_as_it_is_now():
+    edited = _loaded()
+    for block in edited["document"]["content"]["blocks"]:
+        if block["id"] == "experience":
+            for item in block["items"]:
+                item["bullets"] = [b for b in item["bullets"] if b["id"] != "queue"]
+
+    asked, result = await _answered(
+        _model(_call("read_document"), _propose(GOOD_EDIT), DONE), _loaded(), edited
+    )
+
+    assert [a["execute_tool"] for a in asked] == ["read_document", "read_document"]
+    errors = json.loads(_tool_results(result)["propose_changeset"])
+    assert [error["rule"] for error in errors] == ["not_applicable", "document_changed"]
+    assert "read it again with read_document" in errors[-1]["message"]
+    assert result["document"] == _state()["document"]
+    assert "changeset" not in result

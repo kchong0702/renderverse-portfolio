@@ -1,4 +1,4 @@
-from base64 import b64encode
+from base64 import b64decode, b64encode
 
 import httpx
 
@@ -11,9 +11,12 @@ from src.infrastructure import get_logger
 async def render(
     state: ImportState, artifact_service: ArtifactServiceClient
 ) -> ImportState:
-    """Prints the draft through artifact-service"""
+    """Prints the draft, with the file's photo, through artifact-service"""
     try:
-        rendered = await artifact_service.render(state["document"])
+        rendered = await artifact_service.render(
+            state["document"],
+            {file: b64decode(state["photo"]) for file in state["document"].assets},
+        )
     except httpx.TransportError as error:
         raise ImportFailed("couldn't print the draft; try again") from error
     except httpx.HTTPStatusError as error:

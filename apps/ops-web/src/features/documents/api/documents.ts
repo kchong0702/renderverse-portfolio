@@ -22,7 +22,9 @@ import type {
   Value,
 } from "@renderverse/document-renderer";
 import type { ImportRecord } from "@/features/imports";
-import { http } from "@/shared/api/http";
+import i18n from "@/i18n";
+import { ApiError, http } from "@/shared/api/http";
+import { sha256Hex, type UploadTarget } from "@/shared/api/upload";
 import { config } from "@/shared/config";
 
 export type DocumentKind = AnyDocument["kind"];
@@ -91,6 +93,10 @@ interface Render {
   artifact: string;
 }
 
+export const PHOTO_TYPES = ["image/png", "image/jpeg", "image/webp"];
+
+export const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+
 const URL = `${config.opsApiUrl}/documents`;
 
 export const fetchDocuments = (signal?: AbortSignal) =>
@@ -109,6 +115,29 @@ export const deleteDocument = (id: string) => http.delete(`${URL}/${id}`);
 
 export const setMaster = (id: string) =>
   http.put<DocumentRecord>(`${URL}/${id}/master`, {});
+
+export async function uploadPhoto({ id, file }: { id: string; file: File }) {
+  const upload = {
+    sha256: await sha256Hex(file),
+    media_type: file.type,
+    size: file.size,
+    filename: file.name,
+  };
+  const target = await http.post<UploadTarget>(`${URL}/photo/uploads`, upload);
+  const put = await fetch(target.url, {
+    method: "PUT",
+    headers: target.headers,
+    body: file,
+  }).catch(() => {
+    throw new ApiError(0, i18n.t("documents.photo.networkFailed"));
+  });
+  if (!put.ok)
+    throw new ApiError(
+      put.status,
+      i18n.t("errors.requestFailed", { status: put.status }),
+    );
+  return http.put<DocumentRecord>(`${URL}/${id}/photo`, upload);
+}
 
 export const fetchRender = (id: string) =>
   http.get<Render>(`${URL}/${id}/render`);

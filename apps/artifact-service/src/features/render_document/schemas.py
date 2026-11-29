@@ -20,14 +20,19 @@ class RenderRequest(BaseModel):
     """The document to print"""
 
     assets: dict[FileHash, bytes] = Field(default_factory=dict)
-    """Bytes of each file the document uses, base64 in JSON, by hash"""
+    """Bytes of files the document uses, base64 in JSON, by hash; the rest are
+    downloaded from their uri"""
 
     @model_validator(mode="after")
     def _assets_and_template_match(self) -> Self:
-        """Rejects missing or wrong bytes, and a template that is unknown or for
-        another kind"""
-        if missing := set(self.document.assets) - set(self.assets):
-            raise ValueError(f"assets have no bytes: {sorted(missing)}")
+        """Rejects files with neither bytes nor a uri, wrong bytes, and a template
+        that is unknown or for another kind"""
+        if missing := [
+            file
+            for file, asset in self.document.assets.items()
+            if file not in self.assets and asset.uri is None
+        ]:
+            raise ValueError(f"assets have neither bytes nor a uri: {sorted(missing)}")
         if wrong := [
             k for k, data in self.assets.items() if sha256(data).hexdigest() != k
         ]:

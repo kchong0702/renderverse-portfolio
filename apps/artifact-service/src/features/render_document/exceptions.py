@@ -1,0 +1,2 @@
+class AssetDownloadFailed(Exception):
+    pass

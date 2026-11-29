@@ -5,6 +5,7 @@ from document_schema import Changeset, DocumentKind, TemplateSpec
 from fastapi import APIRouter, Depends, Request, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.adapters.storage import UploadTarget
 from src.clients.artifact import Render
 from src.core.auth import CurrentUserDep
 from src.core.config import get_settings
@@ -17,6 +18,7 @@ from src.features.documents.schemas import (
     DocumentRead,
     DocumentSummary,
     DocumentUpdate,
+    PhotoUpload,
     VersionCreate,
     VersionRead,
 )
@@ -35,6 +37,7 @@ def document_service(session: AsyncSession, container: "Container") -> DocumentS
     return DocumentService(
         session,
         container.artifact(),
+        container.storage(),
         get_settings().documents,
     )
 
@@ -103,6 +106,14 @@ async def delete_import(
     await service.delete(user.id, import_id)
 
 
+@router.post("/photo/uploads")
+async def sign_photo_upload(
+    upload: PhotoUpload, user: CurrentUserDep, service: DocumentServiceDep
+) -> UploadTarget:
+    """Where to PUT a résumé photo; 422 for a type or size documents don't take"""
+    return service.sign_photo_upload(user.id, upload)
+
+
 @router.get("/{document_id}")
 async def read_document(
     document_id: UUID, user: CurrentUserDep, service: DocumentServiceDep
@@ -147,6 +158,18 @@ async def set_master(
 ) -> DocumentRead:
     """Make the document the master of its kind"""
     return await service.set_master(user.id, document_id)
+
+
+@router.put("/{document_id}/photo")
+async def set_photo(
+    document_id: UUID,
+    upload: PhotoUpload,
+    user: CurrentUserDep,
+    service: DocumentServiceDep,
+) -> DocumentRead:
+    """Make an uploaded photo the user's photo in every document, adding it to this
+    one when it shows none; 409 until the photo is uploaded"""
+    return await service.set_photo(user.id, document_id, upload)
 
 
 @router.get("/{document_id}/render")

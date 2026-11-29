@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from base64 import b64encode
 from collections.abc import Sequence
-from uuid import UUID
+from hashlib import sha256
+from uuid import UUID, uuid4
 
 from document_schema import (
     AnyDocument,
@@ -15,6 +17,7 @@ from document_schema import (
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.adapters.storage import Storage, UploadTarget
 from src.clients.artifact import ArtifactClient, Render
 from src.core.config import DocumentsSettings
 from src.core.exceptions import Conflict, InvalidInput, NotFound
@@ -34,9 +37,15 @@ from src.features.documents.schemas import (
     DocumentSummary,
     DocumentUpdate,
     LineRead,
+    PhotoUpload,
     VersionCreate,
     VersionRead,
 )
+from src.features.files.enums import MediaType
+from src.features.files.models import Asset
+from src.features.files.repository import FileRepository
+from src.features.profile.models import Profile
+from src.features.profile.repository import ProfileRepository
 
 
 def _pending(changesets: Sequence[DocumentChangeset]) -> int:
@@ -69,6 +78,36 @@ def _summary(document: Document, pending_changesets: int) -> DocumentSummary:
         master=document.master,
         pending_changesets=pending_changesets,
         updated_at=document.updated_at,
+    )
+
+
+def _prepare_for_storage(body: AnyDocument, photo: Asset | None) -> AnyDocument:
+    """The body ready to store: no asset URIs, and its photo blocks showing the
+    user's photo when they have one"""
+    data = body.model_dump(mode="json", exclude={"assets": {"__all__": {"uri"}}})
+    blocks = data["content"]["blocks"]
+    shown = {block["file"] for block in blocks if block["kind"] == "photo"}
+    if photo is not None and shown:
+        for block in blocks:
+            if block["kind"] == "photo":
+                block["file"] = photo.sha256
+        data["assets"] = {
+            file: asset for file, asset in data["assets"].items() if file not in shown
+        } | {photo.sha256: {"media_type": photo.media_type}}
+    return type(body).model_validate(data)
+
+
+def signed(body: AnyDocument, user_id: UUID, storage: Storage) -> AnyDocument:
+    """The body with a short-lived download URL signed into each asset"""
+    return body.model_copy(
+        update={
+            "assets": {
+                file: asset.model_copy(
+                    update={"uri": storage.download_url(f"{user_id}/{file}")}
+                )
+                for file, asset in body.assets.items()
+            }
+        }
     )
 
 
@@ -117,14 +156,45 @@ class DocumentService:
         self,
         session: AsyncSession,
         artifact: ArtifactClient,
+        storage: Storage,
         limits: DocumentsSettings,
     ):
-        """Hold the session, its repository, artifact-service and the documents
-        limit"""
+        """Hold the session, its repository, artifact-service, the storage that
+        keeps photos and the documents limit"""
         self._session = session
         self._repository = DocumentRepository(session)
         self._artifact = artifact
+        self._storage = storage
         self._limits = limits
+
+    async def _photo(self, user_id: UUID) -> Asset | None:
+        """The user's résumé photo, if they have one"""
+        profile = await ProfileRepository(self._session).get_profile(user_id)
+        if profile is None or profile.photo_id is None:
+            return None
+        return await self._session.get_one(Asset, profile.photo_id)
+
+    async def _use_photo(self, user_id: UUID, upload: PhotoUpload) -> None:
+        """Make a stored file the user's résumé photo and show it in every document,
+        soft-deleting the photo it replaces unless a project shows it"""
+        files = FileRepository(self._session)
+        photo = await files.get_asset(user_id, upload.sha256)
+        if photo is None:
+            photo = await files.create(Asset(user_id=user_id, **upload.model_dump()))
+        photo.media_type = upload.media_type
+        photo.deleted_at = None
+        profiles = ProfileRepository(self._session)
+        profile = await profiles.get_or_create(Profile, user_id)
+        previous = profile.photo_id
+        if (
+            previous
+            and previous != photo.id
+            and not await profiles.has_project_media(previous)
+        ):
+            (await self._session.get_one(Asset, previous)).deleted_at = utcnow()
+        profile.photo_id = photo.id
+        for document in await self._repository.list_documents(user_id):
+            document.body = _prepare_for_storage(document.body, photo)
 
     async def _make_room(self, user_id: UUID, kind: DocumentKind) -> None:
         """Conflict when the user already keeps the most documents of this kind"""
@@ -165,20 +235,37 @@ class DocumentService:
                 user_id=user_id,
                 kind=create.body.kind,
                 title=create.title,
-                body=create.body,
+                body=_prepare_for_storage(create.body, await self._photo(user_id)),
             )
         )
         await self._keep(document, "Created")
         return await self._read(document)
 
     async def import_draft(
-        self, user_id: UUID, title: str, body: AnyDocument
+        self, user_id: UUID, title: str, body: AnyDocument, photo: bytes | None
     ) -> Document:
-        """Store a document an import made and keep its draft as version 1; Conflict
-        when the user keeps the most of its kind already"""
+        """Store an import's draft as version 1, its photo becoming the user's when they
+        have none; Conflict when the user keeps the most of its kind already"""
         await self._make_room(user_id, body.kind)
+        if photo and await self._photo(user_id) is None:
+            file = sha256(photo).hexdigest()
+            await self._storage.put_private(f"{user_id}/{file}", photo, MediaType.PNG)
+            await self._use_photo(
+                user_id,
+                PhotoUpload(
+                    sha256=file,
+                    media_type=MediaType.PNG,
+                    size=len(photo),
+                    filename=f"{title}.png",
+                ),
+            )
         document = await self._repository.create(
-            Document(user_id=user_id, kind=body.kind, title=title, body=body)
+            Document(
+                user_id=user_id,
+                kind=body.kind,
+                title=title,
+                body=_prepare_for_storage(body, await self._photo(user_id)),
+            )
         )
         await self._keep(document, "Imported")
         return document
@@ -227,8 +314,45 @@ class DocumentService:
     async def render(self, user_id: UUID, document_id: UUID) -> Render:
         """The current draft printed as a PDF, with how its pages came out"""
         return await self._artifact.render(
-            (await load_document(self._repository, user_id, document_id)).body
+            signed(
+                (await load_document(self._repository, user_id, document_id)).body,
+                user_id,
+                self._storage,
+            )
         )
+
+    def sign_photo_upload(self, user_id: UUID, upload: PhotoUpload) -> UploadTarget:
+        """Where the browser uploads a photo, straight to storage"""
+        return self._storage.upload_target(
+            f"{user_id}/{upload.sha256}",
+            upload.media_type,
+            upload.size,
+            b64encode(bytes.fromhex(upload.sha256)).decode(),
+        )
+
+    async def set_photo(
+        self, user_id: UUID, document_id: UUID, upload: PhotoUpload
+    ) -> DocumentRead:
+        """Make an uploaded photo the user's photo in every document, adding it to
+        this one when it shows none; Conflict until storage holds the file"""
+        document = await load_document(self._repository, user_id, document_id)
+        if await self._storage.size(f"{user_id}/{upload.sha256}") != upload.size:
+            raise Conflict("The photo has not been uploaded")
+        if not any(block.kind == "photo" for block in document.body.content.blocks):
+            data = document.body.model_dump(mode="json")
+            ids = {block["id"] for block in data["content"]["blocks"]}
+            data["content"]["blocks"].insert(
+                0,
+                {
+                    "kind": "photo",
+                    "id": "photo" if "photo" not in ids else uuid4().hex,
+                    "file": upload.sha256,
+                },
+            )
+            data["assets"][upload.sha256] = {"media_type": upload.media_type}
+            document.body = type(document.body).model_validate(data)
+        await self._use_photo(user_id, upload)
+        return await self._read(document)
 
     async def versions(self, user_id: UUID, document_id: UUID) -> list[VersionRead]:
         """Every kept version of a document, the latest first"""
@@ -256,7 +380,7 @@ class DocumentService:
         if version is None:
             raise NotFound("No such version")
         await self._keep(document, f"Before restoring version {version.number}")
-        document.body = version.body
+        document.body = _prepare_for_storage(version.body, await self._photo(user_id))
         return await self._read(document)
 
     async def changesets(self, user_id: UUID, document_id: UUID) -> list[ChangesetRead]:
@@ -458,15 +582,18 @@ class DocumentService:
         await self._repository.flush()
         changesets = await self._repository.list_changesets([document.id])
         pending = _waiting(changesets)
+        pending_body = (
+            _applied(document.body, pending.changeset.edits) if pending else None
+        )
         return DocumentRead(
             **_summary(document, _pending(changesets)).model_dump(),
-            body=document.body,
+            body=signed(document.body, document.user_id, self._storage),
             lines=[
                 LineRead(id=line.id, text=line.text)
                 for line in await self._repository.list_lines(document)
             ],
-            pending_body=_applied(document.body, pending.changeset.edits)
-            if pending
+            pending_body=signed(pending_body, document.user_id, self._storage)
+            if pending_body
             else None,
         )
 
@@ -486,4 +613,9 @@ class DocumentService:
         )
 
 
-__all__ = ["DocumentService", "load_document", "propose"]
+__all__ = [
+    "DocumentService",
+    "load_document",
+    "propose",
+    "signed",
+]

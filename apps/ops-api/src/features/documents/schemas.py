@@ -13,6 +13,7 @@ from document_schema import (
 )
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.features.files.enums import MediaType
 from src.features.imports import SourceLine
 
 
@@ -38,6 +39,22 @@ class DocumentEdits(BaseModel):
 
     edits: list[AnyEdit] = Field(min_length=1)
     """The user's own edits, made in order"""
+
+
+class PhotoUpload(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    """Hex SHA-256 of the photo, worked out in the browser"""
+
+    media_type: Literal[MediaType.PNG, MediaType.JPEG, MediaType.WEBP]
+    """PNG, JPEG or WebP"""
+
+    size: int = Field(gt=0, le=10 * 1024 * 1024)
+    """Bytes, up to 10 MB"""
+
+    filename: str = Field(default="", max_length=255)
+    """The photo's name on the user's computer"""
 
 
 class DocumentMatch(BaseModel):
@@ -135,7 +152,7 @@ class DocumentContent(BaseModel):
     """The document's title, such as Backend résumé"""
 
     document: AnyDocument
-    """The current draft; its assets' bytes are not sent, as ops-api keeps none"""
+    """The current draft, with a download URL signed into each asset"""
 
     pdf_lines: list[SourceLine]
     """The imported file's lines; empty for a document not imported"""
@@ -232,6 +249,7 @@ __all__ = [
     "DocumentUpdate",
     "DocumentsAnswer",
     "LineRead",
+    "PhotoUpload",
     "ProposeChangesetRequest",
     "ReadDocumentRequest",
     "TailoredDocument",

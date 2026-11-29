@@ -1,5 +1,6 @@
 import { useMutation, useMutationState, useQuery } from "@tanstack/react-query";
-import type { Edit } from "../api/documents";
+import { useRef } from "react";
+import { PHOTO_TYPES, type Edit } from "../api/documents";
 import { overlaps, pathOf } from "../lib/changes";
 import {
   cancelImportMutationOptions,
@@ -16,6 +17,7 @@ import {
   setMasterMutationOptions,
   startImportMutationOptions,
   undoEditMutationOptions,
+  uploadPhotoMutationOptions,
 } from "../queries/documents";
 
 export function useDocuments() {
@@ -110,5 +112,26 @@ export function useSave(id: string) {
     for (const index of superseded.reverse())
       undo({ id, changesetId: pending!.id, index });
     edit({ id, edits });
+  };
+}
+
+export function usePhotoPicker(id: string) {
+  const { mutate: upload } = useMutation(uploadPhotoMutationOptions);
+  const input = useRef<HTMLInputElement>(null);
+  return {
+    pick: () => input.current?.click(),
+    picker: (
+      <input
+        ref={input}
+        type="file"
+        accept={PHOTO_TYPES.join(",")}
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) upload({ id, file });
+        }}
+      />
+    ),
   };
 }

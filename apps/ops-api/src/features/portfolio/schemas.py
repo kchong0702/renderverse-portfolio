@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from src.features.portfolio.enums import MediaType
+from src.features.files.enums import MediaType
 from src.features.profile.schemas import ProfileLink
 from src.features.profile.types import EntryEnd, YearMonth
 

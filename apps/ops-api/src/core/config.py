@@ -229,7 +229,7 @@ class AuthSettings(BaseModel):
     """Where ops-web is served; OAuth callbacks and redirects go through it"""
 
     secret_key: SecretStr = SecretStr("")
-    """Signs the short-lived OAuth state cookie"""
+    """Signs the short-lived OAuth state cookie and local storage's download URLs"""
 
     session_idle_days: int = Field(default=30, gt=0)
     """A session expires after this many days without a request"""
@@ -550,6 +550,10 @@ class StorageSettings(BaseModel):
 
     local_private_dir: Path = _ROOT_PATH / ".data" / "uploads"
     """Where uploads are kept while R2 is not set up"""
+
+    local_url: str = "http://127.0.0.1:8100"
+    """Where browsers and artifact-service reach ops-api for local files' signed
+    download URLs"""
 
     r2: R2Settings = Field(default_factory=R2Settings)
     """Cloudflare R2; used once every field is set"""

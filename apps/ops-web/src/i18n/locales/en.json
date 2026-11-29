@@ -459,7 +459,8 @@
           "skill": "Skill"
         },
         "language": "Language"
-      }
+      },
+      "replacePhoto": "Replace photo"
     },
     "blocks": {
       "profile": "Name",
@@ -549,7 +550,8 @@
         "medium": "M",
         "large": "L"
       },
-      "removePhoto": "Remove photo"
+      "removePhoto": "Remove photo",
+      "replacePhoto": "Replace photo"
     },
     "fonts": {
       "inter": "Inter",
@@ -678,6 +680,11 @@
         "update_visibility": "Shows or hides a section",
         "update_design": "Changes the design"
       }
+    },
+    "photo": {
+      "wrongType": "{{name}} is not a PNG, JPEG or WebP image.",
+      "tooLarge": "{{name}} is {{size}}. Photos can be up to 10 MB.",
+      "networkFailed": "The upload stopped. Check your connection and try again."
     }
   },
   "settings": {

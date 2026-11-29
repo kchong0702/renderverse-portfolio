@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects import postgresql, sqlite
 
 from src.db.repository import Repository
@@ -13,6 +13,7 @@ from src.features.profile.models import (
     Profile,
     ProfileChange,
     ProfileEntry,
+    ProfileProject,
     ProfileSkill,
 )
 
@@ -103,6 +104,21 @@ class ProfileRepository(Repository):
                     .order_by(ProfileChange.created_at, ProfileChange.id)
                 )
             ).all()
+        )
+
+    async def has_project_media(self, asset_id: UUID) -> bool:
+        """Whether a project shows the file as its image or video"""
+        return bool(
+            await self._session.scalar(
+                select(ProfileProject.id)
+                .where(
+                    or_(
+                        ProfileProject.image_id == asset_id,
+                        ProfileProject.video_id == asset_id,
+                    )
+                )
+                .limit(1)
+            )
         )
 
     async def flush(self) -> None:

@@ -254,6 +254,7 @@ async def test_parallel_tasks_each_propose_and_a_second_task_on_one_document_is_
         sorted((r["execute_tool"], r["document_id"]) for r in pause) for pause in asked
     ] == [
         [("read_document", "doc-1"), ("read_document", "doc-2")],
+        [("read_document", "doc-1"), ("read_document", "doc-2")],
         [("propose_changeset", "doc-1"), ("propose_changeset", "doc-2")],
     ]
     [backend] = _answers_to(result, "backend")
@@ -350,12 +351,16 @@ async def test_a_tailoring_task_copies_its_document_and_proposes_on_the_copy():
 
     result = await _run(_director(director, consultant), asked)
 
-    [[copy], [proposal]] = asked
+    [[copy], [read], [proposal]] = asked
     [task] = _answers_to(result, "tailor")
     assert (copy["execute_tool"], copy["document_id"], copy["job_id"]) == (
         "copy_for_job",
         "doc-1",
         "job-1",
+    )
+    assert (read["execute_tool"], read["document_id"]) == (
+        "read_document",
+        copy["copy_id"],
     )
     assert (proposal["execute_tool"], proposal["document_id"]) == (
         "propose_changeset",
@@ -400,7 +405,9 @@ async def test_a_run_killed_with_one_task_done_resumes_without_repeating_any_req
     assert sorted(requests) == sorted(
         [
             ("read_document", "doc-1"),
+            ("read_document", "doc-1"),
             ("copy_for_job", "doc-2"),
+            ("read_document", copy_id),
             ("propose_changeset", "doc-1"),
             ("propose_changeset", copy_id),
         ]

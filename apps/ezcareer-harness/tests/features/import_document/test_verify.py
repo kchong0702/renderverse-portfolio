@@ -1,3 +1,7 @@
+from base64 import b64encode
+from hashlib import sha256
+
+from document_schema import Asset, MediaType, Photo
 from pydantic import JsonValue
 
 from src.features.import_document.configurations import ImportResumeConfigurations
@@ -89,6 +93,7 @@ def check(
             "structured_response": ImportedResume.model_validate(draft),
             "pdf_lines": lines,
             "suggestion": SUGGESTION,
+            "photo": None,
         },
         configurations,
     )["errors"]
@@ -102,12 +107,14 @@ def test_a_faithful_reply_passes_and_becomes_the_draft_in_the_suggested_template
             "structured_response": ImportedResume.model_validate(reply()),
             "pdf_lines": LINES,
             "suggestion": SUGGESTION,
+            "photo": None,
         },
         configurations,
     )
 
     assert result["errors"] == []
     assert result["document"].design.template == "serif"
+    assert result["document"].assets == {}
     assert (
         result["document"].content.blocks
         == ImportedResume.model_validate(reply()).blocks
@@ -217,3 +224,22 @@ def test_only_the_chosen_checks_run(configurations: ImportResumeConfigurations):
     )
 
     assert errors == []
+
+
+def test_the_files_photo_becomes_the_drafts_first_block(
+    configurations: ImportResumeConfigurations,
+):
+    result = verify(
+        {
+            "structured_response": ImportedResume.model_validate(reply()),
+            "pdf_lines": LINES,
+            "suggestion": SUGGESTION,
+            "photo": b64encode(b"png").decode(),
+        },
+        configurations,
+    )
+
+    file = sha256(b"png").hexdigest()
+    document = result["document"]
+    assert document.content.blocks[0] == Photo(kind="photo", id="photo", file=file)
+    assert document.assets == {file: Asset(media_type=MediaType.PNG)}

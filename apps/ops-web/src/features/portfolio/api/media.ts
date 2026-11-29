@@ -1,5 +1,6 @@
 import i18n from "@/i18n";
 import { ApiError, http } from "@/shared/api/http";
+import { sha256Hex, type UploadTarget } from "@/shared/api/upload";
 import { config } from "@/shared/config";
 
 export type MediaSlot = "image" | "video";
@@ -26,11 +27,6 @@ export interface Asset {
   projects: { id: string; title: string }[];
 }
 
-interface UploadTarget {
-  url: string;
-  headers: Record<string, string>;
-}
-
 const URL = `${config.opsApiUrl}/portfolio`;
 
 export const fetchAssets = (signal?: AbortSignal) =>
@@ -53,14 +49,8 @@ export async function uploadAsset(
   file: File,
   onProgress: (fraction: number) => void,
 ): Promise<Asset> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    await file.arrayBuffer(),
-  );
   const upload = {
-    sha256: Array.from(new Uint8Array(digest), (byte) =>
-      byte.toString(16).padStart(2, "0"),
-    ).join(""),
+    sha256: await sha256Hex(file),
     media_type: file.type,
     size: file.size,
     filename: file.name,

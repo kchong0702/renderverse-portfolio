@@ -161,6 +161,11 @@ class ProfileService:
             profile.links = patch.links
         return _to_read(profile)
 
+    async def photo_id(self, user_id: UUID) -> UUID | None:
+        """The asset id of the user's résumé photo, if they have one"""
+        profile = await self._repository.get_profile(user_id)
+        return profile.photo_id if profile else None
+
     async def entries(self, user_id: UUID) -> list[EntryRead]:
         """Every role, education and project, archived ones included"""
         return [

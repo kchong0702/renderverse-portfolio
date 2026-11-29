@@ -14,10 +14,11 @@ from src.features.documents.models import (
     DocumentChangeset,
     DocumentVersion,
 )
+from src.features.files.models import Asset
 from src.features.imports.models import File, Import
 from src.features.inbox.models import EmailThread
 from src.features.jobs.models import Job, JobRun
-from src.features.portfolio.models import Asset, PortfolioRelease
+from src.features.portfolio.models import PortfolioRelease
 from src.features.preferences.models import JobPreferences
 from src.features.profile.models import (
     Networking,

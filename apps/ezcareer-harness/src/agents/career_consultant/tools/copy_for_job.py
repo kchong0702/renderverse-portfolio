@@ -50,7 +50,8 @@ def copy_for_job(
                             "document_id": True,
                             "document": True,
                             "pdf_lines": {"__all__": {"id", "text"}},
-                        }
+                        },
+                        exclude={"document": {"assets": {"__all__": {"uri"}}}},
                     )
                     + f"\n</document>\n<job untrusted>\n{copied.job.model_dump_json()}\n</job>"
                     + (

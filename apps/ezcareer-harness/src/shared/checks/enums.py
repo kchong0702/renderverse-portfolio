@@ -38,6 +38,9 @@ class CheckRule(StrEnum):
     NO_CHANGE = "no_change"
     """A changeset's edit leaves the document as the edits before it left it"""
 
+    DOCUMENT_CHANGED = "document_changed"
+    """A changeset that fails its checks was written for a document since changed"""
+
     UNKNOWN_SLOT = "unknown_slot"
     """A draft offers a time that isn't one of the user's free slots"""
 

@@ -33,8 +33,8 @@ class ArtifactClient:
             ) from error
 
     async def render(self, document: AnyDocument) -> Render:
-        """The document printed as a PDF in its design's template
-        Documents with assets fail until ops-api stores asset bytes"""
+        """The document printed as a PDF in its design's template; artifact-service
+        downloads each asset from its signed URL"""
         try:
             response = await self._http.post(
                 "v1/render",
