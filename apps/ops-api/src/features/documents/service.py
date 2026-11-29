@@ -81,8 +81,8 @@ def _summary(document: Document, pending_changesets: int) -> DocumentSummary:
     )
 
 
-def _stored(body: AnyDocument, photo: Asset | None) -> AnyDocument:
-    """The body as it is stored: no asset URIs, and its photo blocks showing the
+def _prepare_for_storage(body: AnyDocument, photo: Asset | None) -> AnyDocument:
+    """The body ready to store: no asset URIs, and its photo blocks showing the
     user's photo when they have one"""
     data = body.model_dump(mode="json", exclude={"assets": {"__all__": {"uri"}}})
     blocks = data["content"]["blocks"]
@@ -190,7 +190,7 @@ class DocumentService:
             (await self._session.get_one(Asset, old)).deleted_at = utcnow()
         profile.photo_id = photo.id
         for document in await self._repository.list_documents(user_id):
-            document.body = _stored(document.body, photo)
+            document.body = _prepare_for_storage(document.body, photo)
 
     async def _make_room(self, user_id: UUID, kind: DocumentKind) -> None:
         """Conflict when the user already keeps the most documents of this kind"""
@@ -231,7 +231,7 @@ class DocumentService:
                 user_id=user_id,
                 kind=create.body.kind,
                 title=create.title,
-                body=_stored(create.body, await self._photo(user_id)),
+                body=_prepare_for_storage(create.body, await self._photo(user_id)),
             )
         )
         await self._keep(document, "Created")
@@ -260,7 +260,7 @@ class DocumentService:
                 user_id=user_id,
                 kind=body.kind,
                 title=title,
-                body=_stored(body, await self._photo(user_id)),
+                body=_prepare_for_storage(body, await self._photo(user_id)),
             )
         )
         await self._keep(document, "Imported")
@@ -376,7 +376,7 @@ class DocumentService:
         if version is None:
             raise NotFound("No such version")
         await self._keep(document, f"Before restoring version {version.number}")
-        document.body = _stored(version.body, await self._photo(user_id))
+        document.body = _prepare_for_storage(version.body, await self._photo(user_id))
         return await self._read(document)
 
     async def changesets(self, user_id: UUID, document_id: UUID) -> list[ChangesetRead]:
