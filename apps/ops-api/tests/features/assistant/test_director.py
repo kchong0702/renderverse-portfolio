@@ -770,7 +770,7 @@ async def test_nothing_resumes_from_another_run_or_an_idle_thread(client, harnes
 async def test_a_thread_takes_no_new_message_while_its_turn_runs(app, client, harness):
     me = (await client.get(f"{PREFIX}/me")).json()
     thread_id = await thread_of(client)
-    await app.state.container.run_repository().create_run(
+    await app.state.container.agent_runner().start_run(
         UUID(me["id"]), str(thread_id), "career-director", None
     )
 

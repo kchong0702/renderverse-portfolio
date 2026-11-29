@@ -1,15 +1,19 @@
 from urllib.parse import parse_qs
+from uuid import UUID
 
 from sqlalchemy import select
 
 from src.core.auth.models import AuthSession, User
 from src.core.auth.service import AuthService
 from src.core.config import get_settings
+from src.core.runners import AgentRunStatus, RunRepository
 from src.features.assistant.models import AgentSession, AgentThread, ThreadMessage
 from tests.conftest import (
     OWNER,
     PREFIX,
+    a2a_accepted,
     a2a_replied,
+    a2a_sent,
     a2a_task,
     a2a_turn,
     ask,
@@ -17,6 +21,7 @@ from tests.conftest import (
     sent_messages,
     sse_events,
     stream_status,
+    stream_task,
     thread_of,
 )
 
@@ -321,3 +326,36 @@ async def test_a_tool_pause_answer_carries_each_interrupt_id(client, harness):
     [part] = sent_messages(harness)[1]["message"]["parts"]
     assert part["metadata"] == {"interrupt_id": "i-7"}
     assert sent_messages(harness)[1]["configuration"] == {"returnImmediately": True}
+
+
+async def test_an_answer_keeps_the_abandoned_runs_answer_first(app, client, harness):
+    thread = await thread_of(client)
+    me = (await client.get(f"{PREFIX}/me")).json()
+    container = app.state.container
+    run, _ = await container.agent_runner().start_run(
+        UUID(me["id"]), thread, "career-director", None, "task-1"
+    )
+    async with app.state.session_factory() as session, session.begin():
+        await RunRepository(session).update_status(
+            run.id,
+            container.run_coordinator().owner,
+            AgentRunStatus.ABANDONED,
+            "task-1",
+        )
+    abandoned = a2a_task("COMPLETED", status_parts=[{"text": "Found two."}])
+    abandoned["result"]["task"]["status"]["message"]["messageId"] = "reply-0"
+    harness.outcomes = [
+        {"result": abandoned["result"]["task"]},
+        a2a_accepted(),
+        [stream_task(), stream_status("COMPLETED", [{"text": "Done."}], "reply-1")],
+    ]
+
+    response = await client.post(
+        f"{ASSISTANT}/threads/{thread}/tasks/task-1/answer", json={"input": "Yes"}
+    )
+
+    assert [e["status"] for e in sse_events(response)] == ["started", "completed"]
+    assert a2a_sent(harness)[0]["method"] == "GetTask"
+    assert [
+        (m["role"], m["text"]) for m in (await _messages(client, thread))["messages"]
+    ] == [("agent", "Found two."), ("user", "Yes"), ("agent", "Done.")]

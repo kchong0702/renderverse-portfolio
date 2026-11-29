@@ -12,7 +12,7 @@ from src.core.auth.service import CurrentSession
 from src.db.session import get_session
 from src.features.assistant.enums import Agent
 from src.features.assistant.schemas import MessagePage, MessageSend, SessionRead
-from src.features.assistant.service import AssistantService, AssistantTurns
+from src.features.assistant.service import AssistantService
 from src.features.documents import document_service
 from src.features.profile import ProfileService
 from src.features.profile.schemas import ProfileDecision
@@ -31,9 +31,8 @@ def assistant_service(
     """The assistant service on the session, its runner from the container"""
     return AssistantService(
         session,
-        AssistantTurns(container.session_factory(), container.agent_runner()),
+        container.session_factory(),
         container.agent_runner(),
-        container.run_repository(),
         container.ezcareer(),
         document_service(session, container),
         ProfileService(session),

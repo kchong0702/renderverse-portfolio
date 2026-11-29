@@ -21,7 +21,11 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 
 if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
     from src.adapters.storage import LocalStorage
+    from src.core.config import EzcareerSettings
+    from src.core.runners import PostgresRunEventLog
 
 PREFIX = "/ops-api/v1"
 OWNER = "owner@example.com"
@@ -605,7 +609,7 @@ async def connect_google(client: httpx2.AsyncClient, next_path: str = "/settings
 
 def sqlite_engine(path: str) -> AsyncEngine:
     """An engine on the SQLite file at path, with do-nothing stand-ins for the
-    Postgres functions the run repository calls"""
+    Postgres functions the runs and their event log call"""
     engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
 
     @event.listens_for(engine.sync_engine, "connect")
@@ -616,6 +620,20 @@ def sqlite_engine(path: str) -> AsyncEngine:
         connection.create_function("pg_notify", 2, lambda channel, payload: None)
 
     return engine
+
+
+def sqlite_event_log(
+    sessions: "async_sessionmaker[AsyncSession]", settings: "EzcareerSettings"
+) -> "PostgresRunEventLog":
+    """The Postgres event log on SQLite, which has no LISTEN, so it listens for
+    nothing and its readers wake in-process or poll"""
+    from src.core.runners import PostgresRunEventLog
+
+    class _Unheard(PostgresRunEventLog):
+        async def _listen(self) -> None:
+            """Listen for nothing"""
+
+    return _Unheard(sessions, settings)
 
 
 async def _app(
@@ -649,6 +667,10 @@ async def _app(
     container.engine.override(providers.Object(engine))
     container.session_factory.override(providers.Object(session_factory))
     container.oauth_providers.override(providers.Object(oauth_providers or {}))
+    if engine.dialect.name == "sqlite":
+        container.run_event_log.override(
+            providers.Object(sqlite_event_log(session_factory, settings.ezcareer))
+        )
     container.artifact.override(
         providers.Object(
             ArtifactClient(settings.artifact, httpx2.MockTransport(artifact))
@@ -673,7 +695,7 @@ async def _app(
 
     yield create_app(container)
     await container.run_coordinator().aclose()
-    await container.run_repository().aclose()
+    await container.run_event_log().aclose()
     await engine.dispose()
     directory.cleanup()
 

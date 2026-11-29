@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import (
 
 from src.core.auth.models import User
 from src.core.config import EzcareerSettings
-from src.core.runners import RunRepository
+from src.core.runners import PostgresRunEventLog
 from src.db import models  # noqa: F401
 from src.db.base import Base
 from src.db.session import create_session_factory
@@ -28,9 +28,11 @@ needs_postgres = [
 ]
 
 
-def postgres_runs(engine: AsyncEngine, settings: EzcareerSettings) -> RunRepository:
-    """A run repository of its own, like one more ops-api process"""
-    return RunRepository(create_session_factory(engine), settings)
+def postgres_event_log(
+    engine: AsyncEngine, settings: EzcareerSettings
+) -> PostgresRunEventLog:
+    """A run event log of its own, like one more ops-api process's"""
+    return PostgresRunEventLog(create_session_factory(engine), settings)
 
 
 @pytest.fixture

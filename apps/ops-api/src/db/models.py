@@ -1,5 +1,10 @@
 from src.core.auth.models import AuthIdentity, AuthSession, SignInAttempts, User
-from src.core.runners import AgentEvent, AgentModelCall, AgentRun, AgentToolResult
+from src.core.runners.models import (
+    AgentEvent,
+    AgentModelCall,
+    AgentRun,
+    AgentToolResult,
+)
 from src.features.applications.models import Application, ApplicationStep
 from src.features.assistant.models import (
     AgentSession,

@@ -12,13 +12,14 @@ from src.core.config import get_settings
 from src.core.runners import (
     AgentRunCoordinator,
     AgentRunner,
-    RunRepository,
+    PostgresRunEventLog,
     ToolExecutor,
     UsageLedger,
     WorkflowRunner,
 )
 from src.db.session import create_engine, create_session_factory
 from src.features.applications import application_tools
+from src.features.assistant.service import dispatch_turn_events
 from src.features.calendar import calendar_tools
 from src.features.documents import document_tools
 from src.features.inbox import inbox_tools
@@ -53,9 +54,9 @@ class Container(containers.DeclarativeContainer):
         record_usage=ledger.provided.record,
     )
 
-    run_repository = providers.Singleton(
-        RunRepository,
-        session_factory=session_factory,
+    run_event_log = providers.Singleton(
+        PostgresRunEventLog,
+        sessions=session_factory,
         settings=settings.provided.ezcareer,
     )
 
@@ -108,7 +109,8 @@ class Container(containers.DeclarativeContainer):
 
     run_coordinator = providers.Singleton(
         AgentRunCoordinator,
-        repository=run_repository,
+        sessions=session_factory,
+        event_log=run_event_log,
         settings=settings.provided.ezcareer,
     )
 
@@ -116,7 +118,9 @@ class Container(containers.DeclarativeContainer):
         AgentRunner,
         ezcareer=ezcareer,
         tools=tools,
-        repository=run_repository,
+        sessions=session_factory,
+        event_log=run_event_log,
         coordinator=run_coordinator,
         settings=settings.provided.ezcareer,
+        dispatch=providers.Object(dispatch_turn_events),
     )

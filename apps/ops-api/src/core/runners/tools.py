@@ -6,13 +6,13 @@ from typing import override
 from uuid import UUID
 
 from pydantic import BaseModel, JsonValue, RootModel, ValidationError
-from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.clients.ezcareer import ToolRequest
 from src.core.logging import get_logger
 from src.core.runners.models import AgentToolResult
+from src.core.runners.repository import RunRepository
 
 logger = get_logger(__name__)
 
@@ -164,9 +164,7 @@ class ToolExecutor:
     async def delete_task_results(self, task_id: str) -> None:
         """Delete the write results kept for the task, once its run has ended"""
         async with self._sessions() as session, session.begin():
-            await session.execute(
-                delete(AgentToolResult).where(AgentToolResult.task_id == task_id)
-            )
+            await RunRepository(session).delete_tool_results(task_id)
 
 
 __all__ = ["ReadTool", "Tool", "ToolError", "ToolExecutor", "WriteTool"]

@@ -15,7 +15,6 @@ from src.core.auth.csrf import CSRFMiddleware
 from src.core.config import Settings, get_settings
 from src.core.exceptions import ServiceException
 from src.core.logging import configure_logging
-from src.features.assistant.service import AssistantTurns
 
 
 def _origin(url: str) -> str:
@@ -60,22 +59,16 @@ def create_app(container: Container | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        await container.run_repository().listen()
-        coordinator = container.run_coordinator()
-        take_over_turn = AssistantTurns(
-            container.session_factory(), container.agent_runner()
-        ).take_over_turn
-        await coordinator.sweep(take_over_turn)
-        coordinating = asyncio.create_task(coordinator.run(take_over_turn))
+        running = asyncio.create_task(container.agent_runner().run())
         yield
-        coordinating.cancel()
+        running.cancel()
         with suppress(asyncio.CancelledError):
-            await coordinating
-        await coordinator.aclose()
+            await running
+        await container.run_coordinator().aclose()
+        await container.run_event_log().aclose()
         await container.artifact().aclose()
         await container.engine().dispose()
         await container.ezcareer().aclose()
-        await container.run_repository().aclose()
         await container.google().aclose()
         await container.job_source().aclose()
 

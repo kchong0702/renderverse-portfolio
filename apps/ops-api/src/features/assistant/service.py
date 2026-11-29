@@ -17,7 +17,6 @@ from src.clients.ezcareer import (
     EzcareerClient,
     Failed,
     InputRequired,
-    Message,
     MessageMetadata,
     Published,
     Replied,
@@ -30,7 +29,7 @@ from src.clients.ezcareer import (
 )
 from src.core.exceptions import Conflict, InvalidInput, NotFound
 from src.core.logging import get_logger
-from src.core.runners import AgentRun, AgentRunner, AgentRunStatus, RunRepository
+from src.core.runners import AgentRun, AgentRunner
 from src.db.base import utcnow
 from src.features.assistant.enums import Agent, MessageRole
 from src.features.assistant.models import (
@@ -68,217 +67,187 @@ from src.features.settings import SettingsService
 logger = get_logger(__name__)
 
 
-class AssistantTurns:
-    def __init__(self, factory: async_sessionmaker[AsyncSession], runner: AgentRunner):
-        """Stream agent turns rewritten for the browser and keep each turn's answer, on
-        sessions of their own since a turn outlives its request"""
-        self._factory = factory
-        """Sessions for the answers, changesets and profile edits a turn reads"""
-
-        self._runner = runner
-        """What runs the turns"""
-
-        self._edits = ProfileEdits(factory)
-        """The approval card for the profile changes a turn proposes"""
-
-    async def _review(
-        self, user_id: UUID, review: ApprovalRequired
-    ) -> ProfileApproval | str:
-        """The card for the one update_profile call a turn paused on, or why it can't
-        be shown"""
-        if [action.name for action in review.actions] != ["update_profile"]:
-            return "Propose all changes in one update_profile call"
-        try:
-            return await self._edits.approval(
-                user_id,
-                review.task_id,
-                UpdateProfileArgs.model_validate(review.actions[0].args),
-            )
-        except (ValidationError, NotFound, InvalidInput, Conflict) as error:
-            return str(error)
-
-    async def _changeset(
-        self, user_id: UUID, data: JsonValue
-    ) -> ChangesetProposed | None:
-        """The changeset a turn published as stored, for the browser; None, logged,
-        when it names no changeset of the user's"""
-        try:
-            artifact = ChangesetArtifact.model_validate(data)
-        except ValidationError as error:
-            logger.warning("changeset_skipped", reason=str(error))
-            return None
-        async with self._factory() as session:
-            repository = DocumentRepository(session)
-            document = await repository.get_owned(
-                Document, user_id, artifact.document_id
-            )
-            row = (
-                await repository.get_changeset(document.id, artifact.changeset_id)
-                if document
-                else None
-            )
-        if document is None or row is None:
-            logger.warning("changeset_skipped", reason="No such changeset")
-            return None
-        return ChangesetProposed(
-            document_id=document.id, changeset_id=row.id, created_at=row.created_at
+async def _review(
+    sessions: async_sessionmaker[AsyncSession], user_id: UUID, review: ApprovalRequired
+) -> ProfileApproval | str:
+    """The card for the one update_profile call a turn paused on, or why it can't be
+    shown"""
+    if [action.name for action in review.actions] != ["update_profile"]:
+        return "Propose all changes in one update_profile call"
+    try:
+        return await ProfileEdits(sessions).approval(
+            user_id,
+            review.task_id,
+            UpdateProfileArgs.model_validate(review.actions[0].args),
         )
+    except (ValidationError, NotFound, InvalidInput, Conflict) as error:
+        return str(error)
 
-    async def _keep_answer(
-        self,
-        run: AgentRun,
-        replied: Replied | None,
-        ended: BaseModel,
-        steps: dict[str, Step],
-        changesets: list[UUID],
-    ) -> None:
-        """Keep how the run ended as the agent's message, once even after a
-        reconnect"""
-        match ended:
-            case Completed(reply=reply):
-                text, failure = reply, None
-            case InputRequired(widget=widget):
-                text, failure = widget.label or "", None
-            case Failed(reason=reason):
-                text, failure = "", reason
-            case Cancelled():
-                text, failure = "", "You stopped this reply."
-            case _:
-                text, failure = "", None
-        thread_id = UUID(run.thread_id)
-        async with self._factory() as session, session.begin():
-            thread = await session.get_one(AgentThread, thread_id)
-            message_id = replied.message_id if replied else f"run-{run.id}"
-            row = await session.get(ThreadMessage, message_id)
-            if row is None and replied:
-                row = await session.get(ThreadMessage, f"run-{run.id}")
-                if row:
-                    row.id = message_id
-            if row is None:
-                row = ThreadMessage(
-                    id=message_id,
-                    user_id=run.user_id,
-                    thread_id=thread_id,
-                    role=MessageRole.AGENT,
-                    agent=run.agent,
-                    document_id=thread.document_id,
-                )
-                session.add(row)
-            row.text = text
-            row.steps = list(steps.values()) or row.steps or []
-            kept = {changeset.id for changeset in row.changesets}
-            session.add_all(
-                ThreadMessageChangeset(
-                    user_id=run.user_id, message_id=row.id, changeset_id=changeset_id
-                )
-                for changeset_id in changesets
-                if changeset_id not in kept
+
+async def _changeset(
+    sessions: async_sessionmaker[AsyncSession], user_id: UUID, data: JsonValue
+) -> ChangesetProposed | None:
+    """The changeset a turn published as stored; None, logged, when it names no
+    changeset of the user's"""
+    try:
+        artifact = ChangesetArtifact.model_validate(data)
+    except ValidationError as error:
+        logger.warning("changeset_skipped", reason=str(error))
+        return None
+    async with sessions() as session:
+        repository = DocumentRepository(session)
+        document = await repository.get_owned(Document, user_id, artifact.document_id)
+        row = (
+            await repository.get_changeset(document.id, artifact.changeset_id)
+            if document
+            else None
+        )
+    if document is None or row is None:
+        logger.warning("changeset_skipped", reason="No such changeset")
+        return None
+    return ChangesetProposed(
+        document_id=document.id, changeset_id=row.id, created_at=row.created_at
+    )
+
+
+async def _keep_answer(
+    sessions: async_sessionmaker[AsyncSession],
+    run: AgentRun,
+    replied: Replied | None,
+    ended: BaseModel,
+    steps: dict[str, Step],
+    changesets: list[UUID],
+) -> None:
+    """Keep how the run ended as the agent's message, once even after a reconnect"""
+    match ended:
+        case Completed(reply=reply):
+            text, failure = reply, None
+        case InputRequired(widget=widget):
+            text, failure = widget.label or "", None
+        case Failed(reason=reason):
+            text, failure = "", reason
+        case Cancelled():
+            text, failure = "", "You stopped this reply."
+        case _:
+            text, failure = "", None
+    thread_id = UUID(run.thread_id)
+    async with sessions() as session, session.begin():
+        thread = await session.get_one(AgentThread, thread_id)
+        message_id = replied.message_id if replied else f"run-{run.id}"
+        row = await session.get(ThreadMessage, message_id)
+        if row is None and replied:
+            row = await session.get(ThreadMessage, f"run-{run.id}")
+            if row:
+                row.id = message_id
+        if row is None:
+            row = ThreadMessage(
+                id=message_id,
+                user_id=run.user_id,
+                thread_id=thread_id,
+                role=MessageRole.AGENT,
+                agent=run.agent,
+                document_id=thread.document_id,
             )
-            row.failure = failure
+            session.add(row)
+        row.text = text
+        row.steps = list(steps.values()) or row.steps or []
+        kept = {changeset.id for changeset in row.changesets}
+        session.add_all(
+            ThreadMessageChangeset(
+                user_id=run.user_id, message_id=row.id, changeset_id=changeset_id
+            )
+            for changeset_id in changesets
+            if changeset_id not in kept
+        )
+        row.failure = failure
 
-    async def _browser_events(
-        self,
-        run: AgentRun,
-        events: AsyncIterator[RunEvent],
-        steps: dict[str, Step],
-        changesets: list[UUID],
-    ) -> AsyncIterator[BaseModel]:
-        """A turn's events as the browser gets them, keeping the turn's answer as a
-        message when it ends; steps and changesets keep what it ran and proposed"""
-        replied = None
-        async for event in events:
-            match event:
-                case Replied():
-                    replied = event
-                case StepUpdate():
-                    steps[event.step.id] = event.step
-                    yield event
-                case ApprovalRequired():
-                    review = await self._review(run.user_id, event)
-                    if isinstance(review, ProfileApproval):
-                        await self._keep_answer(run, replied, review, steps, changesets)
-                        yield review
-                        continue
-                    async for continued in self._browser_events(
+
+async def _dispatch(
+    sessions: async_sessionmaker[AsyncSession],
+    runner: AgentRunner,
+    run: AgentRun,
+    events: AsyncIterator[RunEvent],
+    steps: dict[str, Step],
+    changesets: list[UUID],
+) -> AsyncIterator[BaseModel]:
+    """A turn's events as the dock gets them, keeping the turn's answer as a message
+    when it ends; steps and changesets keep what it ran and proposed"""
+    replied = None
+    async for event in events:
+        match event:
+            case Replied():
+                replied = event
+            case StepUpdate():
+                steps[event.step.id] = event.step
+                yield event
+            case ApprovalRequired():
+                review = await _review(sessions, run.user_id, event)
+                if isinstance(review, ProfileApproval):
+                    await _keep_answer(
+                        sessions, run, replied, review, steps, changesets
+                    )
+                    yield review
+                    continue
+                async for continued in _dispatch(
+                    sessions,
+                    runner,
+                    run,
+                    runner.continue_events(
                         run,
-                        self._runner.continue_turn(
-                            run,
-                            event.task_id,
-                            Decisions(
-                                decisions=[Decision(type="reject", message=review)]
-                                * len(event.actions)
-                            ),
+                        event.task_id,
+                        Decisions(
+                            decisions=[Decision(type="reject", message=review)]
+                            * len(event.actions)
                         ),
-                        steps,
-                        changesets,
-                    ):
-                        yield continued
-                case Published(name="profile_updated"):
-                    yield ProfileSaved.model_validate(event.data)
-                case Published(name="changeset"):
-                    proposed = await self._changeset(run.user_id, event.data)
-                    if proposed and proposed.changeset_id not in changesets:
-                        changesets.append(proposed.changeset_id)
-                        yield proposed
-                case Published():
-                    pass
-                case Completed() | InputRequired() | Failed() | Cancelled():
-                    await self._keep_answer(run, replied, event, steps, changesets)
-                    yield event
-                case _:
-                    yield event
+                    ),
+                    steps,
+                    changesets,
+                ):
+                    yield continued
+            case Published(name="profile_updated"):
+                yield ProfileSaved.model_validate(event.data)
+            case Published(name="changeset"):
+                proposed = await _changeset(sessions, run.user_id, event.data)
+                if proposed and proposed.changeset_id not in changesets:
+                    changesets.append(proposed.changeset_id)
+                    yield proposed
+            case Published():
+                pass
+            case Completed() | InputRequired() | Failed() | Cancelled():
+                await _keep_answer(sessions, run, replied, event, steps, changesets)
+                yield event
+            case _:
+                yield event
 
-    async def keep_answer(self, run: AgentRun, events: AsyncIterator[RunEvent]) -> None:
-        """Keep the answer of a turn from the events its task ended with"""
-        async for _ in self._browser_events(run, events, {}, []):
-            pass
 
-    def start_turn(self, run: AgentRun, message: Message) -> AsyncIterator[str]:
-        """Stream the turn the user's message starts"""
-        return self._runner.stream(
-            run,
-            self._browser_events(run, self._runner.start_turn(run, message), {}, []),
-        )
-
-    def continue_turn(
-        self, run: AgentRun, task_id: str, answer: Answer | Decisions
-    ) -> AsyncIterator[str]:
-        """Stream the rest of the turn paused on task_id once it has the user's answer
-        or decisions"""
-        return self._runner.stream(
-            run,
-            self._browser_events(
-                run, self._runner.continue_turn(run, task_id, answer), {}, []
-            ),
-        )
-
-    def take_over_turn(self, run: AgentRun) -> None:
-        """Carry on the turn of a run a dead process left, for its readers"""
-        self._runner.write_in_background(
-            run,
-            self._browser_events(run, self._runner.reconnect_turn(run), {}, []),
-        )
+def dispatch_turn_events(
+    sessions: async_sessionmaker[AsyncSession],
+    runner: AgentRunner,
+    run: AgentRun,
+    events: AsyncIterator[RunEvent],
+) -> AsyncIterator[BaseModel]:
+    """Route each harness event of a turn to the feature that handles it and return
+    the events to keep, keeping the turn's answer as a message when it ends"""
+    return _dispatch(sessions, runner, run, events, {}, [])
 
 
 class AssistantService:
     def __init__(
         self,
         session: AsyncSession,
-        turns: AssistantTurns,
+        sessions: async_sessionmaker[AsyncSession],
         runner: AgentRunner,
-        runs: RunRepository,
         ezcareer: EzcareerClient,
         documents: DocumentService,
         profile: ProfileService,
         settings: SettingsService,
     ):
-        """Hold the request's session, its repository, the turns, the runner, the runs,
-        the harness and the services a turn's input and metadata come from"""
+        """Hold the request's session, its repository, sessions for an abandoned
+        run's answer, the runner, the harness and the services a turn's input uses"""
         self._session = session
         self._repository = AssistantRepository(session)
-        self._turns = turns
+        self._sessions = sessions
         self._runner = runner
-        self._runs = runs
         self._ezcareer = ezcareer
         self._documents = documents
         self._profile = profile
@@ -317,20 +286,23 @@ class AssistantService:
         self,
         run: AgentRun,
         message: ThreadMessage,
-        abandoned: tuple[AgentRun, AsyncIterator[RunEvent]] | None = None,
+        abandoned: tuple[AgentRun, AsyncIterator[RunEvent]] | None,
     ) -> None:
         """Keep the abandoned run's answer if any, logging one it could not keep, and
         commit the user's message, failing the new run when that fails"""
         if abandoned:
             try:
-                await self._turns.keep_answer(*abandoned)
+                async for _ in dispatch_turn_events(
+                    self._sessions, self._runner, *abandoned
+                ):
+                    pass
             except Exception:
                 logger.exception("abandoned_answer_lost", run_id=abandoned[0].id)
         try:
             await self._repository.create(message)
             await self._session.commit()
         except BaseException:
-            await self._runs.update_status(run.id, AgentRunStatus.FAILED, None)
+            await self._runner.fail_run(run)
             raise
 
     async def session(
@@ -385,7 +357,7 @@ class AssistantService:
         """Save the user's message and start a turn on it, or answer the pause the last
         turn ended on; Conflict while a turn runs"""
         agent, document_id = await self._thread(user_id, thread_id, writing=True)
-        if paused := await self._runs.get_paused_task(str(thread_id)):
+        if paused := await self._runner.paused_task(str(thread_id)):
             task_id, asked = paused
             return await self.answer(
                 user_id,
@@ -426,7 +398,7 @@ class AssistantService:
             user_id, str(thread_id), agent.value, metadata
         )
         await self._save_message(run, message, abandoned)
-        return self._turns.start_turn(
+        return self._runner.start_turn(
             run,
             new_message(
                 str(thread_id),
@@ -451,7 +423,7 @@ class AssistantService:
         agent, document_id = await self._thread(user_id, thread_id, writing=True)
         metadata = await self._settings.run_metadata(user_id)
         await self._session.commit()
-        run = await self._runs.create_run(
+        run, abandoned = await self._runner.start_run(
             user_id, str(thread_id), agent.value, metadata, task_id
         )
         await self._save_message(
@@ -465,8 +437,9 @@ class AssistantService:
                 timezone=timezone,
                 document_id=document_id,
             ),
+            abandoned,
         )
-        return self._turns.continue_turn(run, task_id, answer)
+        return self._runner.continue_turn(run, task_id, answer)
 
     async def decide(
         self,
@@ -531,7 +504,7 @@ class AssistantService:
                 document_id=document.id, reason="Its proposed edits wait for review"
             )
         thread = await self._document_thread(user_id, document.id)
-        if await self._runs.get_paused_task(str(thread.id)):
+        if await self._runner.paused_task(str(thread.id)):
             return SkippedTurn(
                 document_id=document.id,
                 reason="Its chat waits for the user to answer a question",
@@ -546,4 +519,4 @@ class AssistantService:
         return StartedTurn(document_id=document.id, title=document.title)
 
 
-__all__ = ["AssistantService"]
+__all__ = ["AssistantService", "dispatch_turn_events"]

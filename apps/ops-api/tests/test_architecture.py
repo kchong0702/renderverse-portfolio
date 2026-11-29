@@ -1,4 +1,5 @@
 import ast
+import re
 from pathlib import Path
 
 SRC = Path(__file__).parent.parent / "src"
@@ -34,6 +35,21 @@ def _names(path: Path) -> set[str]:
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
             names.add(node.value)
     return names
+
+
+def _modules(path: Path) -> set[str]:
+    """Every module the module imports"""
+    tree = ast.parse(path.read_text())
+    return {
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    } | {
+        node.module
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module
+    }
 
 
 def _classes(root: Path) -> list[ast.ClassDef]:
@@ -104,3 +120,22 @@ def test_only_the_listed_modules_import_the_harness_client():
     ]
 
     assert offenders == [], f"modules importing EzcareerClient: {offenders}"
+
+
+def test_only_the_postgres_event_log_reaches_its_storage():
+    allowed = {
+        "src/core/runners/postgres_event_log.py",
+        "src/core/runners/models.py",
+        "src/db/models.py",
+    }
+    offenders = {
+        f"{path.relative_to(SRC.parent)}: {name}"
+        for path in SRC.rglob("*.py")
+        if str(path.relative_to(SRC.parent)) not in allowed
+        for name in _names(path) | _modules(path)
+        if re.search(r"\bNOTIFY\b|\bLISTEN\b|agent_events|pg_notify", name)
+        or name.split(".")[0] == "asyncpg"
+        or name.split(".")[-1] == "AgentEvent"
+    }
+
+    assert offenders == set(), f"modules reaching the event log: {sorted(offenders)}"
