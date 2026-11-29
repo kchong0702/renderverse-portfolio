@@ -4,7 +4,7 @@ from typing import Literal
 from uuid import UUID
 
 from document_schema import DocumentKind
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from rapidfuzz import fuzz, process, utils
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -15,6 +15,8 @@ from src.features.documents.schemas import DocumentMatch, DocumentsAnswer
 
 
 class DocumentsRequest(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     execute_tool: Literal["documents"]
     """A paused run asks for the user's documents"""
 

@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.features.portfolio.enums import MediaType
 from src.features.profile.schemas import ProfileLink
@@ -18,6 +18,8 @@ ChangeType = Literal["added", "changed", "removed"]
 
 
 class About(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     name: str
     """Full name"""
 
@@ -35,6 +37,8 @@ class About(BaseModel):
 
 
 class SiteSkill(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: UUID
     """The skill's id in the profile"""
 
@@ -46,6 +50,8 @@ class SiteSkill(BaseModel):
 
 
 class SiteProject(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: UUID
     """The project's id in the profile"""
 
@@ -84,6 +90,8 @@ class SiteProject(BaseModel):
 
 
 class Snapshot(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     about: About
     """Who the user is, without contact details"""
 
@@ -105,6 +113,8 @@ class Site(Snapshot):
 
 
 class ReleaseRead(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: UUID
     """The release's id"""
 
@@ -119,6 +129,8 @@ class ReleaseRead(BaseModel):
 
 
 class Change(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     kind: ChangeKind
     """Which part of the site"""
 
@@ -133,6 +145,8 @@ class Change(BaseModel):
 
 
 class DraftRead(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     site_url: str | None
     """Where the site is served; None when there is no site"""
 
@@ -145,6 +159,8 @@ class DraftRead(BaseModel):
 
 
 class Upload(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     """Hex SHA-256 of the file, worked out in the browser"""
 
@@ -166,6 +182,8 @@ class Upload(BaseModel):
 
 
 class AssetProject(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: UUID
     """The project's id in the profile"""
 
@@ -174,6 +192,8 @@ class AssetProject(BaseModel):
 
 
 class AssetRead(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: UUID
     """The file's id"""
 
@@ -200,6 +220,8 @@ class AssetRead(BaseModel):
 
 
 class MediaChoice(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     asset_id: UUID | None
     """The file the project shows; None shows none"""
 

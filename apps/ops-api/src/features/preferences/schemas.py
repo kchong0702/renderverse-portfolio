@@ -9,7 +9,7 @@ from src.features.preferences.types import CountryCode, CurrencyCode
 
 
 class Salary(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
     amount: int = Field(gt=0)
     """Amount before tax"""
@@ -22,6 +22,8 @@ class Salary(BaseModel):
 
 
 class PreferencesRead(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     target_roles: str
     """The roles the user is looking for"""
 
@@ -48,6 +50,8 @@ class PreferencesRead(BaseModel):
 
 
 class PreferencesUpdate(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     target_roles: str | None = Field(default=None, max_length=200)
     """New roles to look for; None leaves them unchanged"""
 

@@ -9,7 +9,14 @@ from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
 from dotenv import load_dotenv
-from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import (
     BaseSettings,
     NoDecode,
@@ -38,7 +45,9 @@ def _split_csv(v: object) -> object:
 
 
 class AppSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     name: str = _APP_NAME
     """Application name"""
@@ -81,7 +90,9 @@ class AppSettings(BaseModel):
 
 
 class ArtifactSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     url: str = "http://127.0.0.1:8210/artifact-service"
     """artifact-service base URL, including its route prefix"""
@@ -91,7 +102,9 @@ class ArtifactSettings(BaseModel):
 
 
 class DocumentsSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     max_per_kind: int = Field(default=10, gt=0)
     """How many résumés, CVs or cover letters a user keeps at most, each"""
@@ -112,7 +125,9 @@ class DocumentsSettings(BaseModel):
 
 
 class WorkerSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     lease_seconds: float = Field(default=60, gt=0)
     """How long a worker's claim on a row lasts unless it extends it"""
@@ -128,7 +143,9 @@ class WorkerSettings(BaseModel):
 
 
 class ProfileSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     max_export_bytes: int = Field(default=50 * 1024 * 1024, gt=0)
     """The largest profile export zip a user may upload"""
@@ -147,7 +164,9 @@ class ProfileSettings(BaseModel):
 
 
 class OAuthClientSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     label: str
     """The provider's name on the sign-in button, such as Google"""
@@ -192,7 +211,9 @@ class GitHubSettings(OAuthClientSettings):
 
 
 class AuthSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     enabled: bool = False
     """Require a signed-in session on every request"""
@@ -257,7 +278,9 @@ class AuthSettings(BaseModel):
 
 
 class DatabaseSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     url: SecretStr = SecretStr("postgresql+asyncpg://ops:ops@localhost:5432/ops")
     """SQLAlchemy async URL; Supabase through the session pooler"""
@@ -273,7 +296,9 @@ class DatabaseSettings(BaseModel):
 
 
 class ModelPrice(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     provider: str
     """The model's family, such as claude"""
@@ -298,7 +323,9 @@ class ModelPrice(BaseModel):
 
 
 class EzcareerSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     url: str = "http://127.0.0.1:8200/ezcareer"
     """ezcareer-harness base URL, including its route prefix"""
@@ -351,7 +378,9 @@ class EzcareerSettings(BaseModel):
 
 
 class ValkeySettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     url: SecretStr = SecretStr("")
     """Valkey URL, such as valkey://host:6379/0; needed when ezcareer.event_stream is
@@ -359,14 +388,18 @@ class ValkeySettings(BaseModel):
 
 
 class JobsSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     source: Literal["jsearch"] = "jsearch"
     """The job source ops-api searches for the user"""
 
 
 class JSearchSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     url: str = "https://jsearch.p.rapidapi.com/search-v2"
     """JSearch search endpoint on RapidAPI"""
@@ -393,7 +426,9 @@ class JSearchSettings(BaseModel):
 
 
 class GoogleSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     client_id: str = ""
     """OAuth client id for reading Gmail and Calendar; connecting Google needs it"""
@@ -467,7 +502,9 @@ class GoogleSettings(BaseModel):
 
 
 class R2Settings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     account_id: str = ""
     """Cloudflare account that owns the bucket"""
@@ -504,7 +541,9 @@ class R2Settings(BaseModel):
 
 
 class StorageSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     local_dir: Path = _ROOT_PATH / ".data" / "storage"
     """Where public files are written while R2 is not set up"""
@@ -517,14 +556,18 @@ class StorageSettings(BaseModel):
 
 
 class PortfolioSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     site_url: str = ""
     """Where the portfolio site is served; empty when there is none"""
 
 
 class ObservabilitySettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
+    model_config = ConfigDict(
+        extra="forbid", frozen=True, use_attribute_docstrings=True
+    )
 
     service_name: str = _APP_NAME
     """Service name every log line is tagged with"""
@@ -547,6 +590,7 @@ class Settings(BaseSettings):
         frozen=True,
         validate_default=True,
         toml_file=str(_DEFAULT_TOML),
+        use_attribute_docstrings=True,
     )
 
     app: AppSettings = Field(default_factory=AppSettings)

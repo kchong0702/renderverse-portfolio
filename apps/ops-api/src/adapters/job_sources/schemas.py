@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class JobQuery(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
     query: str
     """Job titles and key skills"""
@@ -47,6 +47,8 @@ class JobQuery(BaseModel):
 
 
 class PostingLine(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: int
     """Line number, counted from 1"""
 
@@ -55,6 +57,8 @@ class PostingLine(BaseModel):
 
 
 class JobPosting(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: str
     """Job id at its source"""
 
@@ -84,6 +88,8 @@ class JobPosting(BaseModel):
 
 
 class JobSearchResults(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     jobs: list[JobPosting]
     """The source's results in its order, at most the query's max_jobs"""
 

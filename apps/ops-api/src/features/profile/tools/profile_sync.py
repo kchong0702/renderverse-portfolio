@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from src.core.exceptions import InvalidInput, NotFound
 from src.core.runners import ToolError
@@ -12,6 +12,8 @@ from src.features.profile.schemas import ProfileSyncPreview
 
 
 class ProfileSyncRequest(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     execute_tool: Literal["profile_sync"]
     """A paused run asks what syncing a document into the profile would change"""
 

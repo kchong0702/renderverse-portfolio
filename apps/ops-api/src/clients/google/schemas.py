@@ -8,6 +8,8 @@ from pydantic.alias_generators import to_camel
 
 
 class Tokens(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     access_token: str
     """Short-lived token for the Gmail and Calendar APIs"""
 
@@ -19,7 +21,9 @@ class Tokens(BaseModel):
 
 
 class GmailHeader(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, extra="ignore")
+    model_config = ConfigDict(
+        alias_generator=to_camel, extra="ignore", use_attribute_docstrings=True
+    )
 
     name: str
     """Header name, such as From"""
@@ -29,14 +33,18 @@ class GmailHeader(BaseModel):
 
 
 class GmailBody(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, extra="ignore")
+    model_config = ConfigDict(
+        alias_generator=to_camel, extra="ignore", use_attribute_docstrings=True
+    )
 
     data: str = ""
     """The part's content, base64url encoded; empty for containers and attachments"""
 
 
 class GmailPart(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, extra="ignore")
+    model_config = ConfigDict(
+        alias_generator=to_camel, extra="ignore", use_attribute_docstrings=True
+    )
 
     mime_type: str = ""
     """Content type, such as text/plain or multipart/alternative"""
@@ -72,7 +80,9 @@ class GmailPart(BaseModel):
 
 
 class GmailMessage(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, extra="ignore")
+    model_config = ConfigDict(
+        alias_generator=to_camel, extra="ignore", use_attribute_docstrings=True
+    )
 
     id: str
     """Gmail's message id"""
@@ -94,7 +104,9 @@ class GmailMessage(BaseModel):
 
 
 class GmailThread(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, extra="ignore")
+    model_config = ConfigDict(
+        alias_generator=to_camel, extra="ignore", use_attribute_docstrings=True
+    )
 
     id: str
     """Gmail's thread id"""
@@ -104,7 +116,9 @@ class GmailThread(BaseModel):
 
 
 class GmailSend(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, validate_by_name=True)
+    model_config = ConfigDict(
+        alias_generator=to_camel, validate_by_name=True, use_attribute_docstrings=True
+    )
 
     raw: str
     """The RFC 2822 message, base64url encoded"""
@@ -114,35 +128,45 @@ class GmailSend(BaseModel):
 
 
 class GmailSent(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, extra="ignore")
+    model_config = ConfigDict(
+        alias_generator=to_camel, extra="ignore", use_attribute_docstrings=True
+    )
 
     id: str
     """The sent message's id"""
 
 
 class GmailProfile(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, extra="ignore")
+    model_config = ConfigDict(
+        alias_generator=to_camel, extra="ignore", use_attribute_docstrings=True
+    )
 
     email_address: str
     """The mailbox's address"""
 
 
 class GmailRef(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, extra="ignore")
+    model_config = ConfigDict(
+        alias_generator=to_camel, extra="ignore", use_attribute_docstrings=True
+    )
 
     id: str
     """Gmail's message or thread id"""
 
 
 class GmailList(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, extra="ignore")
+    model_config = ConfigDict(
+        alias_generator=to_camel, extra="ignore", use_attribute_docstrings=True
+    )
 
     messages: list[GmailRef] = []
     """Matching messages, newest first; Gmail omits the key when there are none"""
 
 
 class GmailThreadList(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, extra="ignore")
+    model_config = ConfigDict(
+        alias_generator=to_camel, extra="ignore", use_attribute_docstrings=True
+    )
 
     threads: list[GmailRef] = []
     """Matching threads, newest first; Gmail omits the key when there are none"""
@@ -153,7 +177,10 @@ class GmailThreadList(BaseModel):
 
 class EventTime(BaseModel):
     model_config = ConfigDict(
-        alias_generator=to_camel, extra="ignore", validate_by_name=True
+        alias_generator=to_camel,
+        extra="ignore",
+        validate_by_name=True,
+        use_attribute_docstrings=True,
     )
 
     date_time: datetime | None = None
@@ -164,12 +191,16 @@ class EventTime(BaseModel):
 
 
 class ExtendedProperties(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     private: dict[str, str] = {}
     """Keys and values only the calendar that holds the event sees"""
 
 
 class GoogleEvent(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, extra="ignore")
+    model_config = ConfigDict(
+        alias_generator=to_camel, extra="ignore", use_attribute_docstrings=True
+    )
 
     id: str
     """Calendar's event id"""
@@ -200,7 +231,9 @@ class GoogleEvent(BaseModel):
 
 
 class EventList(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, extra="ignore")
+    model_config = ConfigDict(
+        alias_generator=to_camel, extra="ignore", use_attribute_docstrings=True
+    )
 
     time_zone: str = "UTC"
     """The calendar's time zone, such as Asia/Kuala_Lumpur"""
@@ -210,6 +243,8 @@ class EventList(BaseModel):
 
 
 class EventMove(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     start: EventTime
     """When it now starts"""
 
@@ -218,7 +253,9 @@ class EventMove(BaseModel):
 
 
 class NewEvent(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, validate_by_name=True)
+    model_config = ConfigDict(
+        alias_generator=to_camel, validate_by_name=True, use_attribute_docstrings=True
+    )
 
     id: str | None = None
     """The event's id, base32hex; None lets Google pick one"""

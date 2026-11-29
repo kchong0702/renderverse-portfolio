@@ -13,6 +13,8 @@ from src.features.profile.schemas import AgentProfile
 
 
 class SessionRead(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     agent: Agent
     """The agent the surface sends its turns to"""
 
@@ -21,7 +23,7 @@ class SessionRead(BaseModel):
 
 
 class MessageChangeset(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, use_attribute_docstrings=True)
 
     id: UUID
     """The changeset's id"""
@@ -34,7 +36,7 @@ class MessageChangeset(BaseModel):
 
 
 class ThreadMessageRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, use_attribute_docstrings=True)
 
     id: str
     """The message's id, which paging goes back from"""
@@ -65,6 +67,8 @@ class ThreadMessageRead(BaseModel):
 
 
 class MessagePage(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     messages: list[ThreadMessageRead]
     """A page of the thread's messages, oldest first"""
 
@@ -73,6 +77,8 @@ class MessagePage(BaseModel):
 
 
 class MessageSend(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     text: str = Field(min_length=1, max_length=4000)
     """What the user asks the agent"""
 
@@ -83,6 +89,8 @@ class ConsultantInput(AgentProfile):
 
 
 class StartedTurn(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     document_id: UUID
     """The document a career-consultant turn now works on"""
 
@@ -91,6 +99,8 @@ class StartedTurn(BaseModel):
 
 
 class SkippedTurn(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     document_id: UUID
     """The document no turn was started on"""
 

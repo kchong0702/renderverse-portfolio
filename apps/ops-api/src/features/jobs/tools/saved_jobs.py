@@ -4,7 +4,7 @@ from collections import Counter
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.db.session import session_scope
@@ -14,6 +14,8 @@ from src.features.jobs.schemas import JobRead, SavedJob, SavedJobsAnswer
 
 
 class SavedJobsRequest(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     execute_tool: Literal["saved_jobs"]
     """A paused run asks for the jobs on the user's Jobs page"""
 

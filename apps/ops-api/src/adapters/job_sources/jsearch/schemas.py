@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class JSearchQuery(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
     query: str
     """Job title and key skills, with a city when the user wants one"""
@@ -44,6 +44,8 @@ class JSearchQuery(BaseModel):
 
 
 class JSearchJob(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     job_id: str
     """JSearch job id"""
 
@@ -73,6 +75,8 @@ class JSearchJob(BaseModel):
 
 
 class JSearchPage(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     jobs: list[JSearchJob]
     """The page's results"""
 
@@ -81,11 +85,15 @@ class JSearchPage(BaseModel):
 
 
 class JSearchResponse(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     data: JSearchPage
     """The requested page"""
 
 
 class JSearchResults(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     jobs: list[JSearchJob]
     """JSearch's results in its order, at most the query's max_jobs"""
 

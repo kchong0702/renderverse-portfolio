@@ -30,7 +30,7 @@ from src.features.profile.types import (
 
 
 class ProfileLink(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
     label: str = Field(min_length=1, max_length=40)
     """What the link is for, such as LinkedIn or GitHub"""
@@ -40,7 +40,7 @@ class ProfileLink(BaseModel):
 
 
 class Preferences(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
     work_modes: list[WorkMode] = Field(default_factory=list)
     """Work modes the user accepts; empty accepts any"""
@@ -56,6 +56,8 @@ class Preferences(BaseModel):
 
 
 class ProfileRead(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     name: str
     """Full name as it goes on a résumé"""
 
@@ -79,6 +81,8 @@ class ProfileRead(BaseModel):
 
 
 class ProfileUpdate(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     name: str | None = Field(default=None, max_length=200)
     """New full name; None leaves it unchanged"""
 
@@ -102,6 +106,8 @@ class ProfileUpdate(BaseModel):
 
 
 class EntryWrite(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     title: str = Field(min_length=1, max_length=200)
     """Job title, degree or project name"""
 
@@ -163,6 +169,8 @@ class EntryRead(EntryCreate):
 
 
 class SkillWrite(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     name: str = Field(min_length=1, max_length=100)
     """The skill or spoken language, such as Python or Malay"""
 
@@ -179,7 +187,7 @@ class SkillRead(SkillWrite):
 
 
 class ProfileFact(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
     id: FactId
     """Key the agents cite as fact:<id>"""
@@ -195,7 +203,7 @@ class ProfileFact(BaseModel):
 
 
 class AgentProfile(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
     profile_facts: list[ProfileFact]
     """What the user has done and knows, without archived items"""
@@ -205,7 +213,7 @@ class AgentProfile(BaseModel):
 
 
 class ExportFile(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
     name: str
     """The file's name in the export, such as Positions.csv"""
@@ -215,6 +223,8 @@ class ExportFile(BaseModel):
 
 
 class ProfileExport(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     files: list[ExportFile]
     """The profile, job, education, project and skill files"""
 
@@ -229,11 +239,15 @@ class ProfileExport(BaseModel):
 
 
 class ImportProfileInput(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     files: list[ExportFile]
     """The export's profile, job, education, project and skill files"""
 
 
 class ImportedAbout(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     name: Annotated[str, clipped(200)] = ""
     """Full name; empty when the import has none"""
 
@@ -257,6 +271,8 @@ class ImportedAbout(BaseModel):
 
 
 class ImportedEntry(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     kind: EntryKind
     """Role, education or project"""
 
@@ -294,6 +310,8 @@ class ImportedEntry(BaseModel):
 
 
 class ImportedSkill(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     name: Annotated[str, clipped(100)] = Field(min_length=1)
     """The skill or spoken language"""
 
@@ -302,6 +320,8 @@ class ImportedSkill(BaseModel):
 
 
 class ImportedProfile(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     about: ImportedAbout = Field(default_factory=ImportedAbout)
     """The user's details"""
 
@@ -313,6 +333,8 @@ class ImportedProfile(BaseModel):
 
 
 class FieldChangeRead(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     kind: Literal[ChangeKind.FIELD] = ChangeKind.FIELD
     """A field whose imported value differs from the current one"""
 
@@ -336,6 +358,8 @@ class FieldChangeRead(BaseModel):
 
 
 class MatchChangeRead(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     kind: Literal[ChangeKind.MATCH] = ChangeKind.MATCH
     """An imported entry that may be one already there"""
 
@@ -357,6 +381,8 @@ ChangeRead = Annotated[FieldChangeRead | MatchChangeRead, Field(discriminator="k
 
 
 class ChangeAnswer(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: UUID
     """The change answered"""
 
@@ -365,11 +391,15 @@ class ChangeAnswer(BaseModel):
 
 
 class ChangeAnswers(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     answers: list[ChangeAnswer] = Field(min_length=1)
     """One answer per change settled"""
 
 
 class NetworkingText(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     text: str
     """Copy to paste into a job portal"""
 
@@ -383,6 +413,8 @@ class NetworkingDescription(NetworkingText):
 
 
 class NetworkingCopy(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     headline: NetworkingText | None = None
     """One line under the name; None until written"""
 
@@ -399,6 +431,8 @@ class NetworkingRead(NetworkingCopy):
 
 
 class NetworkingWrite(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     profession: str = Field(max_length=200)
     """The profession the copy is written for, such as Senior Backend Engineer"""
 
@@ -408,6 +442,8 @@ class NetworkingWrite(BaseModel):
 
 
 class WriteNetworkingInput(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     profession: str
     """The profession the copy is written for"""
 
@@ -419,7 +455,7 @@ class WriteNetworkingInput(BaseModel):
 
 
 class AboutEdit(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
     kind: Literal["about"]
     """Set one of the user's details"""
@@ -432,7 +468,7 @@ class AboutEdit(BaseModel):
 
 
 class EntryEdit(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
     kind: Literal["entry"]
     """Set one field of an existing role, education or project"""
@@ -459,7 +495,7 @@ class EntryEdit(BaseModel):
 
 
 class NewEntry(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
     kind: Literal["new_entry"]
     """Add a role, education or project"""
@@ -469,7 +505,7 @@ class NewEntry(BaseModel):
 
 
 class NewSkill(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
     kind: Literal["new_skill"]
     """Add a skill"""
@@ -493,7 +529,7 @@ ProfileEdit = Annotated[
 
 
 class UpdateProfileArgs(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
     edits: list[ProfileEdit] = Field(min_length=1)
     """Every change to make"""
@@ -503,16 +539,22 @@ class UpdateProfileArgs(BaseModel):
 
 
 class ProfileSyncPreview(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     edits: list[ProfileEdit]
     """What syncing would change, saving nothing"""
 
 
 class ProfileUpdated(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     saved: int
     """How many changes were saved"""
 
 
 class ApprovalRow(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     edit: ProfileEdit
     """The change"""
 
@@ -524,6 +566,8 @@ class ApprovalRow(BaseModel):
 
 
 class ProfileApproval(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: Literal["profile_approval"] = "profile_approval"
     """The run paused for the user to approve changes to their details"""
 
@@ -538,6 +582,8 @@ class ProfileApproval(BaseModel):
 
 
 class ProfileSaved(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: Literal["profile_saved"] = "profile_saved"
     """The run saved changes to the user's details"""
 
@@ -546,6 +592,8 @@ class ProfileSaved(BaseModel):
 
 
 class ProfileDecision(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     approve: bool
     """True saves the changes, False cancels them"""
 

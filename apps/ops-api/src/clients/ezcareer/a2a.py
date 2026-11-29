@@ -10,11 +10,15 @@ from src.clients.ezcareer.schemas import MessageMetadata, RunMetadata, Step, Usa
 
 
 class TextPart(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     text: str
     """The user's words"""
 
 
 class DataPart(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     data: SerializeAsAny[BaseModel]
     """The executable's input, or the answer to a paused task"""
 
@@ -26,7 +30,10 @@ class DataPart(BaseModel):
 
 class Message(BaseModel):
     model_config = ConfigDict(
-        alias_generator=to_camel, validate_by_name=True, serialize_by_alias=True
+        alias_generator=to_camel,
+        validate_by_name=True,
+        serialize_by_alias=True,
+        use_attribute_docstrings=True,
     )
 
     message_id: str
@@ -52,7 +59,10 @@ class Message(BaseModel):
 
 class SendMessageConfiguration(BaseModel):
     model_config = ConfigDict(
-        alias_generator=to_camel, validate_by_name=True, serialize_by_alias=True
+        alias_generator=to_camel,
+        validate_by_name=True,
+        serialize_by_alias=True,
+        use_attribute_docstrings=True,
     )
 
     return_immediately: bool
@@ -60,6 +70,8 @@ class SendMessageConfiguration(BaseModel):
 
 
 class SendMessageParams(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     message: Message
     """The message to send"""
 
@@ -73,6 +85,8 @@ class SendMessageParams(BaseModel):
 
 
 class SendMessageRequest(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     jsonrpc: Literal["2.0"] = "2.0"
     """JSON-RPC version"""
 
@@ -88,6 +102,8 @@ class SendMessageRequest(BaseModel):
 
 
 class Part(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     text: str | None = None
     """Set on a text part"""
 
@@ -99,7 +115,9 @@ class Part(BaseModel):
 
 
 class StatusMessage(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, validate_by_name=True)
+    model_config = ConfigDict(
+        alias_generator=to_camel, validate_by_name=True, use_attribute_docstrings=True
+    )
 
     message_id: str = ""
     """The message's id, the same in every response that returns it"""
@@ -117,6 +135,8 @@ class HistoryMessage(StatusMessage):
 
 
 class A2ATaskStatus(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     state: Literal[
         "TASK_STATE_SUBMITTED",
         "TASK_STATE_WORKING",
@@ -134,7 +154,9 @@ class A2ATaskStatus(BaseModel):
 
 
 class Artifact(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, validate_by_name=True)
+    model_config = ConfigDict(
+        alias_generator=to_camel, validate_by_name=True, use_attribute_docstrings=True
+    )
 
     artifact_id: str = ""
     """Which artifact a streamed chunk appends to, such as text-<turn>"""
@@ -147,7 +169,9 @@ class Artifact(BaseModel):
 
 
 class Task(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, validate_by_name=True)
+    model_config = ConfigDict(
+        alias_generator=to_camel, validate_by_name=True, use_attribute_docstrings=True
+    )
 
     id: str
     """The task's id, which a resume sends back"""
@@ -166,27 +190,37 @@ class Task(BaseModel):
 
 
 class SendMessageResult(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     task: Task
     """The executor always answers with a task"""
 
 
 class SendMessageSuccess(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     result: SendMessageResult
     """The task the message ran"""
 
 
 class StepData(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     step: Step
     """A step of the run, which a working status carries"""
 
 
 class UsageData(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     usage: Usage
     """A model call's usage, which a working status carries"""
 
 
 class StatusUpdate(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, validate_by_name=True)
+    model_config = ConfigDict(
+        alias_generator=to_camel, validate_by_name=True, use_attribute_docstrings=True
+    )
 
     task_id: str
     """The task the update is about"""
@@ -196,7 +230,9 @@ class StatusUpdate(BaseModel):
 
 
 class ArtifactUpdate(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, validate_by_name=True)
+    model_config = ConfigDict(
+        alias_generator=to_camel, validate_by_name=True, use_attribute_docstrings=True
+    )
 
     task_id: str
     """The task the chunk belongs to"""
@@ -206,7 +242,9 @@ class ArtifactUpdate(BaseModel):
 
 
 class StreamResult(BaseModel):
-    model_config = ConfigDict(alias_generator=to_camel, validate_by_name=True)
+    model_config = ConfigDict(
+        alias_generator=to_camel, validate_by_name=True, use_attribute_docstrings=True
+    )
 
     task: Task | None = None
     """The task, sent first when a new task starts"""
@@ -219,16 +257,22 @@ class StreamResult(BaseModel):
 
 
 class StreamSuccess(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     result: StreamResult
     """One event of a SubscribeToTask stream"""
 
 
 class TaskIdParams(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: str
     """The task to read or cancel"""
 
 
 class TaskRequest(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     jsonrpc: Literal["2.0"] = "2.0"
     """JSON-RPC version"""
 
@@ -243,13 +287,18 @@ class TaskRequest(BaseModel):
 
 
 class TaskSuccess(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     result: Task
     """The task as it stands"""
 
 
 class ListTasksParams(BaseModel):
     model_config = ConfigDict(
-        alias_generator=to_camel, validate_by_name=True, serialize_by_alias=True
+        alias_generator=to_camel,
+        validate_by_name=True,
+        serialize_by_alias=True,
+        use_attribute_docstrings=True,
     )
 
     context_id: str
@@ -263,6 +312,8 @@ class ListTasksParams(BaseModel):
 
 
 class ListTasksRequest(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     jsonrpc: Literal["2.0"] = "2.0"
     """JSON-RPC version"""
 
@@ -277,16 +328,22 @@ class ListTasksRequest(BaseModel):
 
 
 class TaskList(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     tasks: list[Task] = []
     """The tasks found"""
 
 
 class ListTasksSuccess(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     result: TaskList
     """The context's tasks"""
 
 
 class RpcError(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     code: int
     """JSON-RPC error code"""
 
@@ -295,6 +352,8 @@ class RpcError(BaseModel):
 
 
 class SendMessageError(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     error: RpcError
     """The refusal"""
 

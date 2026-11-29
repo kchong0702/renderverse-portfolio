@@ -2,12 +2,14 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.core.providers import Provider
 
 
 class GoogleDetails(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     provider: Literal[Provider.GOOGLE] = Provider.GOOGLE
     """Marks these as Google's details"""
 
@@ -16,6 +18,8 @@ class GoogleDetails(BaseModel):
 
 
 class JSearchDetails(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     provider: Literal[Provider.JSEARCH] = Provider.JSEARCH
     """Marks these as JSearch's details"""
 

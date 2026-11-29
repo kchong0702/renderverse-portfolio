@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 
 class CalendarEvent(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: str
     """Google Calendar's event id"""
 
@@ -32,6 +34,8 @@ class CalendarEvent(BaseModel):
 
 
 class EventCreate(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     title: str = Field(min_length=1, max_length=500)
     """The event's title, such as Lumen Pay technical interview"""
 
@@ -49,6 +53,8 @@ class EventCreate(BaseModel):
 
 
 class Slot(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     start: datetime
     """When the free time starts"""
 
@@ -57,6 +63,8 @@ class Slot(BaseModel):
 
 
 class Events(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     events: list[CalendarEvent]
     """Events that overlap the days asked, earliest first"""
 
@@ -69,6 +77,8 @@ class Events(BaseModel):
 
 
 class FreeSlots(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     free_slots: list[Slot]
     """Free time in work hours, earliest first"""
 

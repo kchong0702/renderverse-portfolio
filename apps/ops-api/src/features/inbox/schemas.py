@@ -4,7 +4,7 @@ from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.features.applications.enums import ApplicationStage
 from src.features.calendar.schemas import Slot
@@ -13,6 +13,8 @@ from src.features.profile import ProfileFact
 
 
 class InboxMessage(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: str
     """Gmail's message id"""
 
@@ -59,6 +61,8 @@ class InboxMessageDetail(InboxMessage):
 
 
 class InboxList(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     messages: list[InboxMessage]
     """The newest job-search emails, newest first"""
 
@@ -67,6 +71,8 @@ class InboxList(BaseModel):
 
 
 class ThreadMessage(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     sender: str
     """Who sent it, as the From header names them"""
 
@@ -78,6 +84,8 @@ class ThreadMessage(BaseModel):
 
 
 class ThreadContent(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     subject: str
     """The first message's subject line"""
 
@@ -86,11 +94,15 @@ class ThreadContent(BaseModel):
 
 
 class ThreadAnswer(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     thread: ThreadContent
     """The thread the run asked for"""
 
 
 class ThreadSummary(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: str
     """The Gmail thread, which a thread request takes"""
 
@@ -111,6 +123,8 @@ class ThreadSummary(BaseModel):
 
 
 class ThreadsAnswer(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     threads: list[ThreadSummary]
     """The matching threads, newest first"""
 
@@ -119,6 +133,8 @@ class ThreadsAnswer(BaseModel):
 
 
 class TriageApplication(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: UUID
     """The application's id, which triage-email names back"""
 
@@ -130,6 +146,8 @@ class TriageApplication(BaseModel):
 
 
 class TriageEmailInput(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     thread: ThreadContent
     """The thread to read"""
 
@@ -138,6 +156,8 @@ class TriageEmailInput(BaseModel):
 
 
 class Interview(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     start: datetime
     """When it starts"""
 
@@ -152,6 +172,8 @@ class Interview(BaseModel):
 
 
 class TriageEmailOutput(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     state: ThreadState
     """What the thread needs"""
 
@@ -166,6 +188,8 @@ class TriageEmailOutput(BaseModel):
 
 
 class DraftApplication(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     company: str
     """Employer applied to"""
 
@@ -180,6 +204,8 @@ class DraftApplication(BaseModel):
 
 
 class DraftReplyInput(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     thread: ThreadContent | None
     """The email to answer; None writes a follow-up for the application"""
 
@@ -197,6 +223,8 @@ class DraftReplyInput(BaseModel):
 
 
 class DraftReplyOutput(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     body: str
     """The plain-text email"""
 
@@ -205,11 +233,15 @@ class DraftReplyOutput(BaseModel):
 
 
 class FollowUpDraft(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     body: str
     """The plain-text follow-up email"""
 
 
 class ReplyCreate(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     body: str = Field(min_length=1, max_length=20000)
     """The reply as plain text"""
 

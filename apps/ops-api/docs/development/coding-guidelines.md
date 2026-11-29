@@ -14,3 +14,7 @@ These rules apply to all code in ops-api.
 - Start every repository method's name with the CRUD verb for what it does: `create_*` inserts, `get_*` returns one row or None, `list_*` returns many, `update_*` changes rows and `delete_*` removes them.
 - When a method does two of these, join the verbs, such as `get_or_create_*` or `create_or_update_*`.
 - Use another verb only for an operation that is not plain CRUD, such as `lock`, `count_*`, `claim_*`, `has_*` or `flush`.
+
+## Models
+
+- Give every Pydantic model `use_attribute_docstrings=True` in its `model_config`, or inherit it, and a docstring under each field, so OpenAPI describes every field. `tests/test_model_docstrings.py` checks this.

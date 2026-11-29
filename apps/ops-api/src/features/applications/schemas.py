@@ -23,6 +23,8 @@ from src.features.applications.enums import (
 
 
 class ApplicationWrite(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     stage: ApplicationStage = ApplicationStage.DRAFT
     """Where it stands in the pipeline"""
 
@@ -62,6 +64,8 @@ class ManualApplicationCreate(ApplicationWrite):
 
 
 class StepWrite(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     kind: StepKind
     """An interview, a follow-up, a take-home or an offer deadline"""
 
@@ -147,6 +151,8 @@ class ApplicationRead(ApplicationWrite):
 
 
 class StepSummary(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     kind: StepKind
     """An interview, a follow-up, a take-home or an offer deadline"""
 
@@ -167,6 +173,8 @@ class StepSummary(BaseModel):
 
 
 class ApplicationSummary(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     company: str
     """Employer applied to"""
 
@@ -190,6 +198,8 @@ class ApplicationSummary(BaseModel):
 
 
 class ApplicationsAnswer(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     by_stage: dict[ApplicationStage, int]
     """How many applications of the company asked are at each stage, every stage
     listed"""

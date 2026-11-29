@@ -76,6 +76,7 @@ Read [the architecture overview](../architecture/overview.md) for the two kinds 
 
 - Don't put a docstring on a class itself.
 - Give every function, and every field in a class, a docstring of at most two lines. Say what it does, not what happens around it.
+- Give every Pydantic model `use_attribute_docstrings=True` in its `model_config`, or inherit it, so each field's docstring is its description. Keep `Field(description=...)` only where there is no class body, such as a tool's `create_model` arguments. `tests/test_model_docstrings.py` checks that every model has the setting and every field a description.
 - A tool's schema carries its description, and the model sees each description once.
 - Don't write code comments. Log with structlog, not `print`.
 
