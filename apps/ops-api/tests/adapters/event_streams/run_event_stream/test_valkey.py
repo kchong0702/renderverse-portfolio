@@ -33,7 +33,7 @@ async def open_stream() -> AsyncIterator[Callable[[], ValkeyRunEventStream]]:
 
     def open_one() -> ValkeyRunEventStream:
         """A new process's stream"""
-        opened.append(ValkeyRunEventStream(VALKEY_URL))
+        opened.append(ValkeyRunEventStream(VALKEY_URL, EzcareerSettings()))
         return opened[-1]
 
     yield open_one
@@ -86,6 +86,19 @@ async def test_a_reader_in_another_process_is_woken_by_an_append_and_the_end(
     await appender.end(run_id)
     assert await asyncio.wait_for(reading, timeout=2) == []
     assert await asyncio.wait_for(reader.read(run_id, 1, 30), timeout=2) == []
+
+
+async def test_a_reader_waits_past_the_clients_default_five_second_socket_timeout(
+    open_stream: Callable[[], ValkeyRunEventStream],
+):
+    appender, reader = open_stream(), open_stream()
+    run_id = uuid4().hex
+    reading = asyncio.create_task(reader.read(run_id, 0, 30))
+    await asyncio.sleep(6)
+
+    await appender.append(run_id, {"n": 1})
+
+    assert await asyncio.wait_for(reading, timeout=2) == [(1, {"n": 1})]
 
 
 async def test_a_paused_runs_events_never_expire_and_are_kept_until_deleted(

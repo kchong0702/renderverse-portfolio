@@ -3,6 +3,8 @@ from typing import Any
 
 from valkey.asyncio import Valkey
 
+from src.core.config import EzcareerSettings
+
 
 def _keys(run_id: str) -> list[str]:
     """The run's event stream, seq counter and ended flag, in one cluster slot"""
@@ -14,10 +16,12 @@ def _keys(run_id: str) -> list[str]:
 
 
 class ValkeyRunEventStream:
-    def __init__(self, url: str):
+    def __init__(self, url: str, settings: EzcareerSettings):
         """Keep each run's events in a Valkey stream whose entry ids are their seqs,
-        waking readers blocked on it in every process"""
-        self._client = Valkey.from_url(url, decode_responses=True)
+        waking readers blocked on it, up to settings.run_poll_seconds, in every process"""
+        self._client = Valkey.from_url(
+            url, decode_responses=True, socket_timeout=settings.run_poll_seconds + 5
+        )
         """The connections to Valkey"""
 
         self._append = self._client.register_script(
