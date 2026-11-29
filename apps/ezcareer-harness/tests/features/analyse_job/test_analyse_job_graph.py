@@ -168,6 +168,40 @@ async def test_a_pasted_posting_is_analysed_without_a_fetch():
     ]
 
 
+async def test_a_page_that_isnt_a_posting_asks_for_the_posting_text(posting):
+    model = _scripted(_call("JobRequirements", not_a_posting=True))
+
+    with pytest.raises(ExecuteError, match="isn't a job posting. Paste the posting's"):
+        await build_graph(Container().job_analyst.agent(model=model)).ainvoke(INPUT)
+
+
+async def test_pasted_text_that_isnt_a_posting_fails_the_flow():
+    model = _scripted(_call("JobRequirements", not_a_posting=True))
+
+    with respx.mock, pytest.raises(ExecuteError, match="pasted text isn't a job"):
+        await build_graph(Container().job_analyst.agent(model=model)).ainvoke(
+            {**INPUT, "url": None, "posting_text": "Sign in to see this job"}
+        )
+
+
+async def test_an_answer_without_requirements_is_refused(posting):
+    model = _scripted(
+        _call("JobRequirements", requirements=[]),
+        _answer("5+ years of Python in production"),
+    )
+
+    result = await build_graph(Container().job_analyst.agent(model=model)).ainvoke(
+        INPUT
+    )
+
+    assert result["analysis"].fit == 67
+    assert any(
+        "at least one requirement" in m.text
+        for m in model.requests[-1]
+        if isinstance(m, ToolMessage)
+    )
+
+
 @pytest.mark.parametrize(
     "posting",
     [{"url": None}, {"posting_text": "Senior Backend Engineer"}],

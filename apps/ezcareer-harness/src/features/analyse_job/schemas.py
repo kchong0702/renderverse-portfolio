@@ -1,4 +1,6 @@
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from typing import Self
+
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
 from src.features.analyse_job.enums import Importance, Match
 from src.shared.jobs import PostingLine
@@ -94,11 +96,21 @@ class JobRequirements(BaseModel):
         extra="forbid", frozen=True, use_attribute_docstrings=True
     )
 
-    requirements: list[Requirement] = Field(min_length=1)
+    requirements: list[Requirement] = Field(default_factory=list)
     """Every requirement the posting states, mapped to the profile"""
 
     terms: PostingTerms = Field(default_factory=PostingTerms)
     """Terms the posting states that code checks against the profile"""
+
+    not_a_posting: bool = False
+    """True when the text isn't a job posting, such as a sign-in or error page"""
+
+    @model_validator(mode="after")
+    def _a_posting_has_requirements(self) -> Self:
+        """Refuse a posting without requirements"""
+        if not self.not_a_posting and not self.requirements:
+            raise ValueError("A job posting has at least one requirement")
+        return self
 
 
 class JobAnalysis(JobRequirements):

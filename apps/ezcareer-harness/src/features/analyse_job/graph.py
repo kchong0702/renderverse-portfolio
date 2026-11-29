@@ -99,7 +99,14 @@ async def _fetch(state: AnalyseJobState) -> dict:
 
 
 def _output(state: AnalyseJobState) -> dict:
-    """Add the posting, the hard filters and the computed fit for ops"""
+    """Add the posting, the hard filters and the computed fit for ops; ExecuteError
+    when the agent found the text isn't a job posting"""
+    if state.structured_response.not_a_posting:
+        raise ExecuteError(
+            "The page at that link isn't a job posting. Paste the posting's text instead."
+            if state.url
+            else "The pasted text isn't a job posting"
+        )
     return {
         "analysis": JobAnalysis(
             **state.structured_response.model_dump(),

@@ -5,7 +5,7 @@ description: Map every requirement in a job posting to the user's profile facts 
 
 # Analyse a job posting
 
-1. Read the whole posting. Find every skill, qualification, experience or duty the posting asks the candidate to have. Skip the company blurb, benefits and the application process, and the terms below.
+1. Read the whole posting. If it isn't a job posting, such as a sign-in page, an error page or a notice that the job is no longer available, set `not_a_posting` to true, leave `requirements` and `terms` empty, and stop. Otherwise find every skill, qualification, experience or duty the posting asks the candidate to have. Skip the company blurb, benefits and the application process, and the terms below.
 2. For each requirement, copy its text word for word from the posting. Copy a span, don't paraphrase or merge two requirements. One bullet that asks for two things is two requirements, each with its own span.
 3. Set `line_ids` to the numbers of the lines the text comes from, in order. Most requirements sit on one line.
 4. Set `importance`:
