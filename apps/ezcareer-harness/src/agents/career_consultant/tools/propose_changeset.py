@@ -13,11 +13,11 @@ from pydantic_core import to_json
 from src.agents.career_consultant import CareerConsultantState
 from src.agents.career_consultant.checks import check_changeset, cited_values, sources
 from src.agents.career_consultant.page_fit import fit_pages
-from src.agents.career_consultant.types import ChangesetProposed
+from src.agents.career_consultant.types import ChangesetProposed, DocumentDraft
 from src.clients.artifact_service import ArtifactServiceClient
 from src.core.config import PageCountPreservationSettings
 from src.core.errors import ExecuteError
-from src.shared.checks import CheckError, report_check
+from src.shared.checks import CheckError, CheckRule, report_check
 from src.shared.tool_artifact import StepDetail
 from src.shared.tool_error import ToolError
 
@@ -68,8 +68,8 @@ async def _propose_changeset(
     changeset: Changeset,
     runtime: ToolRuntime[None, CareerConsultantState],
 ) -> Command | ToolMessage | str:
-    """Proposes a changeset to the user. Returns "proposed", or a JSON list of errors,
-    each with its rule, edit path and what to fix; fix all, then retry."""
+    """Proposes a changeset to the user, checked against the document as it is now.
+    Returns "proposed", or a JSON list of errors to fix before you retry."""
     if runtime.state.get("actual_document_id") != runtime.state["desired_document_id"]:
         return ToolMessage(
             "Read the document with read_document first, then propose the changeset",
@@ -77,6 +77,20 @@ async def _propose_changeset(
             tool_call_id=runtime.tool_call_id,
             status="error",
         )
+    try:
+        draft = TypeAdapter(DocumentDraft | ToolError).validate_python(
+            interrupt(
+                {
+                    "execute_tool": "read_document",
+                    "document_id": runtime.state["desired_document_id"],
+                }
+            )
+        )
+    except ValidationError as error:
+        raise ExecuteError(f"The document didn't load: {error}") from error
+    if isinstance(draft, ToolError):
+        return to_json([draft]).decode()
+    current = {"document": draft.document, "pdf_lines": draft.pdf_lines}
     changeset = await _run_fit_pages(
         artifact_service,
         page_count_preservation,
@@ -86,9 +100,20 @@ async def _propose_changeset(
                 "agent": "career-consultant",
             }
         ),
-        runtime.state,
+        runtime.state | current,
     )
     if isinstance(changeset, list):
+        if draft.document.model_dump(exclude={"assets"}) != runtime.state[
+            "document"
+        ].model_dump(exclude={"assets"}):
+            changeset.append(
+                CheckError(
+                    rule=CheckRule.DOCUMENT_CHANGED,
+                    at="",
+                    message="the document changed since you read it; read it again"
+                    " with read_document and redo the edits on it",
+                )
+            )
         return to_json(changeset).decode()
     try:
         proposed_changeset = TypeAdapter(ChangesetProposed | ToolError).validate_python(
@@ -105,7 +130,8 @@ async def _propose_changeset(
     if isinstance(proposed_changeset, ToolError):
         return to_json([proposed_changeset]).decode()
     return Command(
-        update={
+        update=current
+        | {
             "changeset": changeset,
             "messages": [
                 ToolMessage(

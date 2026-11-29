@@ -439,6 +439,8 @@ def test_parallel_tasks_stream_one_step_and_changeset_each_and_only_the_director
         ("backend", "running", "doc-1"),
         ("backend", "waiting", "doc-1"),
         ("backend", "running", "doc-1"),
+        ("backend", "waiting", "doc-1"),
+        ("backend", "running", "doc-1"),
         ("backend", "done", "doc-1"),
     ]
     assert [s for s in steps if s[0] == "again"] == [

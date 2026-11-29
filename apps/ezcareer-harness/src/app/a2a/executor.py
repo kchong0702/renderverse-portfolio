@@ -170,9 +170,7 @@ class LanggraphExecutor(AgentExecutor):
             if strategy.resumes:
                 snapshot = await self.executable.graph.aget_state(config)
                 relay.result = snapshot.values
-                relay.finished = {
-                    task.id for task in snapshot.tasks if task.result is not None
-                }
+                relay.finished = {task.id for task in snapshot.tasks if task.result}
             graph_input = await strategy.graph_input(self.executable, context, snapshot)
             if metadata.model and not get_settings().offers(
                 metadata.model.family, metadata.model.model
