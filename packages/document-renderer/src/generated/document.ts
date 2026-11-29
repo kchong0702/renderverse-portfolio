@@ -54,7 +54,7 @@ export interface Placement {
 }
 export interface Asset {
   media_type: MediaType;
-  uri: string;
+  uri?: string | null;
 }
 export interface ResumeContent {
   blocks: (
