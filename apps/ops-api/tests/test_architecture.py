@@ -122,10 +122,10 @@ def test_only_the_listed_modules_import_the_harness_client():
     assert offenders == [], f"modules importing EzcareerClient: {offenders}"
 
 
-def test_only_the_postgres_event_log_reaches_its_storage():
+def test_only_the_postgres_run_event_stream_reaches_its_storage():
     allowed = {
-        "src/core/runners/postgres_event_log.py",
-        "src/core/runners/models.py",
+        "src/adapters/event_streams/run_event_stream/postgres.py",
+        "src/adapters/event_streams/run_event_stream/models.py",
         "src/db/models.py",
     }
     offenders = {
@@ -138,7 +138,19 @@ def test_only_the_postgres_event_log_reaches_its_storage():
         or name.split(".")[-1] == "AgentEvent"
     }
 
-    assert offenders == set(), f"modules reaching the event log: {sorted(offenders)}"
+    assert offenders == set(), f"modules reaching the event stream: {sorted(offenders)}"
+
+
+def test_only_the_valkey_run_event_stream_imports_valkey():
+    offenders = [
+        str(path.relative_to(SRC.parent))
+        for path in SRC.rglob("*.py")
+        if str(path.relative_to(SRC.parent))
+        != "src/adapters/event_streams/run_event_stream/valkey.py"
+        and any(module.split(".")[0] == "valkey" for module in _modules(path))
+    ]
+
+    assert offenders == [], f"modules importing valkey: {offenders}"
 
 
 def test_the_agent_runner_never_reaches_the_coordinator():

@@ -16,6 +16,7 @@ from tenacity import (
     wait_exponential_jitter,
 )
 
+from src.adapters.event_streams.run_event_stream.protocol import RunEventStream
 from src.clients.ezcareer import (
     Cancelled,
     Completed,
@@ -40,7 +41,6 @@ from src.core.exceptions import (
 from src.core.logging import get_logger
 from src.core.runners.enums import AgentRunStatus
 from src.core.runners.errors import HarnessGivenUp
-from src.core.runners.event_log import RunEventLog
 from src.core.runners.models import AgentRun
 from src.core.runners.repository import RunRepository
 from src.core.runners.tools import ToolExecutor
@@ -55,7 +55,7 @@ class AgentRunner:
         ezcareer: EzcareerClient,
         tools: ToolExecutor,
         sessions: async_sessionmaker[AsyncSession],
-        event_log: RunEventLog,
+        event_stream: RunEventStream,
         settings: EzcareerSettings,
         dispatch: Callable[
             [
@@ -78,12 +78,12 @@ class AgentRunner:
         self._sessions = sessions
         """Sessions for the runs, opened per call since a run outlives its request"""
 
-        self._event_log = event_log
+        self._event_stream = event_stream
         """Where each run's events are kept"""
 
         self._settings = settings
-        """The retry hint each stream starts with and how a run reaches the harness
-        again"""
+        """The retry hint each stream starts with, how long a reader waits between
+        checks and how a run reaches the harness again"""
 
         self._dispatch = dispatch
         """Routes each harness event of a turn to the feature handling it and returns
@@ -262,13 +262,25 @@ class AgentRunner:
 
     async def _read(self, run_id: str, after: int) -> AsyncIterator[str]:
         """The run's events after seq `after` as server-sent events with run:seq ids,
-        then each new one until it ends"""
-        async for seq, data in self._event_log.read(run_id, after):
-            yield format_sse_event(
-                data_str=to_json(data).decode(),
-                id=f"{run_id}:{seq}",
-                retry=self._settings.stream_retry_ms if seq == 1 else None,
-            ).decode()
+        then each new one until the run is no longer running or is gone"""
+        wait = self._settings.run_poll_seconds
+        while True:
+            events = await self._event_stream.read(run_id, after, wait)
+            for seq, data in events:
+                after = seq
+                yield format_sse_event(
+                    data_str=to_json(data).decode(),
+                    id=f"{run_id}:{seq}",
+                    retry=self._settings.stream_retry_ms if seq == 1 else None,
+                ).decode()
+            if events:
+                continue
+            if not wait:
+                return
+            async with self._sessions() as session:
+                run = await RunRepository(session).get_run(run_id)
+            if run is None or run.status != AgentRunStatus.RUNNING:
+                wait = 0
 
     def follow(self, agent_run: AgentRun, message: Message) -> AsyncIterator[RunEvent]:
         """The events of sending message and following its task to its end"""
@@ -282,7 +294,7 @@ class AgentRunner:
         task_id = agent_run.task_id
         try:
             if message is None:
-                started = await self._event_log.get_last(agent_run.id, "started")
+                started = await self._event_stream.get_last(agent_run.id, "started")
                 task_id = started["task_id"] if started else task_id
                 events = self._reconnect(agent_run, task_id, announced=task_id)
             else:
@@ -291,7 +303,7 @@ class AgentRunner:
             async for event in self._dispatch(self._sessions, self, agent_run, events):
                 if isinstance(event, TaskStarted):
                     task_id = event.task_id
-                await self._event_log.append(
+                await self._event_stream.append(
                     agent_run.id, event.model_dump(mode="json")
                 )
                 last = event
@@ -347,7 +359,7 @@ class AgentRunner:
             or run.task_id is None
         ):
             return None
-        last = await self._event_log.get_last(run.id)
+        last = await self._event_stream.get_last(run.id)
         return run.task_id, last["status"] if last else ""
 
 

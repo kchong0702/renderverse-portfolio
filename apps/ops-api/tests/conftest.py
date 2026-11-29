@@ -23,9 +23,9 @@ from starlette.responses import RedirectResponse, Response
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+    from src.adapters.event_streams import PostgresRunEventStream
     from src.adapters.storage import LocalStorage
     from src.core.config import EzcareerSettings
-    from src.core.runners import PostgresRunEventLog
 
 PREFIX = "/ops-api/v1"
 OWNER = "owner@example.com"
@@ -609,7 +609,7 @@ async def connect_google(client: httpx2.AsyncClient, next_path: str = "/settings
 
 def sqlite_engine(path: str) -> AsyncEngine:
     """An engine on the SQLite file at path, with do-nothing stand-ins for the
-    Postgres functions the runs and their event log call"""
+    Postgres functions the runs and their event stream call"""
     engine = create_async_engine(f"sqlite+aiosqlite:///{path}")
 
     @event.listens_for(engine.sync_engine, "connect")
@@ -622,14 +622,14 @@ def sqlite_engine(path: str) -> AsyncEngine:
     return engine
 
 
-def sqlite_event_log(
+def sqlite_event_stream(
     sessions: "async_sessionmaker[AsyncSession]", settings: "EzcareerSettings"
-) -> "PostgresRunEventLog":
-    """The Postgres event log on SQLite, which has no LISTEN, so it listens for
+) -> "PostgresRunEventStream":
+    """The Postgres event stream on SQLite, which has no LISTEN, so it listens for
     nothing and its readers wake in-process or poll"""
-    from src.core.runners import PostgresRunEventLog
+    from src.adapters.event_streams import PostgresRunEventStream
 
-    class _Unheard(PostgresRunEventLog):
+    class _Unheard(PostgresRunEventStream):
         async def _listen(self) -> None:
             """Listen for nothing"""
 
@@ -668,8 +668,8 @@ async def _app(
     container.session_factory.override(providers.Object(session_factory))
     container.oauth_providers.override(providers.Object(oauth_providers or {}))
     if engine.dialect.name == "sqlite":
-        container.run_event_log.override(
-            providers.Object(sqlite_event_log(session_factory, settings.ezcareer))
+        container.run_event_stream.override(
+            providers.Object(sqlite_event_stream(session_factory, settings.ezcareer))
         )
     container.artifact.override(
         providers.Object(
@@ -695,7 +695,7 @@ async def _app(
 
     yield create_app(container)
     await container.run_coordinator().aclose()
-    await container.run_event_log().aclose()
+    await container.run_event_stream().aclose()
     await engine.dispose()
     directory.cleanup()
 

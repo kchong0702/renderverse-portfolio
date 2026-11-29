@@ -27,6 +27,7 @@ dependencies = [
     "tenacity>=9.1.4",
     "tzdata>=2026.6",
     "uvicorn[standard]>=0.54.0",
+    "valkey>=6.2.0",
 ]
 
 [tool.uv.sources]
@@ -40,6 +41,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
     "postgres: needs a Postgres database (OPS_API_TEST_DATABASE_URL)",
+    "valkey: needs a Valkey server (OPS_API_TEST_VALKEY_URL)",
 ]
 
 [tool.ruff.lint]

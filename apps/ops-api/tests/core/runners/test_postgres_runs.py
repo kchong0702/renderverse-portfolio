@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from src.adapters.event_streams.run_event_stream.models import AgentEvent
 from src.app.actor import set_actor, user_actor
 from src.clients.ezcareer import (
     Completed,
@@ -30,10 +31,9 @@ from src.core.runners import (
     RunRepository,
     ToolExecutor,
 )
-from src.core.runners.models import AgentEvent
 from src.db.base import utcnow
 from src.db.session import create_session_factory
-from tests.core.conftest import needs_postgres, postgres_event_log
+from tests.core.conftest import needs_postgres, postgres_event_stream
 
 SENT = MessageMetadata(created_at=utcnow(), timezone="UTC")
 
@@ -99,26 +99,26 @@ async def _process(
     harness: object = None,
     takes_over: object = None,
 ) -> AsyncIterator[tuple[AgentRunner, AgentRunCoordinator]]:
-    """One more ops-api process's runner and coordinator, on an event log of its own,
+    """One more ops-api process's runner and coordinator, on an event stream of its own,
     closed after; the coordinator takes runs over with takes_over if given"""
     sessions = create_session_factory(engine)
-    log = postgres_event_log(engine, settings)
+    event_stream = postgres_event_stream(engine, settings)
     runner = AgentRunner(
         cast(EzcareerClient, harness),
         ToolExecutor([], sessions),
         sessions,
-        log,
+        event_stream,
         settings,
         _as_is,
     )
     coordinator = AgentRunCoordinator(
-        sessions, log, cast(AgentRunner, takes_over or runner), settings
+        sessions, event_stream, cast(AgentRunner, takes_over or runner), settings
     )
     try:
         yield runner, coordinator
     finally:
         await coordinator.aclose()
-        await log.aclose()
+        await event_stream.aclose()
 
 
 async def _start_turn(
@@ -150,11 +150,11 @@ def _statuses(events: list[str]) -> list[str]:
 async def test_a_run_whose_owner_went_quiet_stays_the_threads_current_run(
     engine: AsyncEngine, postgres_user: UUID
 ):
-    log = postgres_event_log(engine, QUIET)
+    event_stream = postgres_event_stream(engine, QUIET)
     taking = _TakesOver()
     async with _process(engine, QUIET, takes_over=taking) as (runner, coordinator):
         run = await coordinator.register_run(postgres_user, "chat-1", "agent", None)
-        await log.append(run.id, {"n": 1})
+        await event_stream.append(run.id, {"n": 1})
         await asyncio.sleep(0.7)
 
         await coordinator.sweep()
@@ -173,13 +173,13 @@ async def test_a_run_whose_owner_went_quiet_stays_the_threads_current_run(
             await RunRepository(session).update_status(
                 run.id, coordinator.owner, AgentRunStatus.COMPLETED, None
             )
-        await log.end(run.id)
+        await event_stream.end(run.id)
         assert await asyncio.wait_for(reading, timeout=2) == [
             format_sse_event(
                 data_str='{"n":1}', id=f"{run.id}:1", retry=QUIET.stream_retry_ms
             ).decode()
         ]
-    await log.aclose()
+    await event_stream.aclose()
 
 
 async def test_two_processes_starting_the_same_chat_at_once_run_one_turn(
@@ -270,17 +270,14 @@ async def test_a_turn_whose_process_went_quiet_is_carried_on_by_another(
         await _start_turn(first, first_coordinator, postgres_user)
         await asyncio.sleep(0.7)
 
-        second_running = asyncio.create_task(second_coordinator.run())
+        second_coordinator.start()
         await asyncio.sleep(0.3)
         statuses = _statuses(
             await _collect(await second.reconnect_stream("chat-1", None))
         )
-        first_running = asyncio.create_task(first_coordinator.run())
+        first_coordinator.start()
         await asyncio.sleep(0.3)
         stopped = quiet.stopped
-        first_running.cancel()
-        second_running.cancel()
-        await asyncio.gather(first_running, second_running, return_exceptions=True)
 
     async with factory() as session:
         run = await session.scalar(

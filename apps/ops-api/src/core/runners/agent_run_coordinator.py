@@ -2,19 +2,20 @@ import asyncio
 import secrets
 import socket
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from datetime import timedelta
 from uuid import UUID, uuid4
 
 from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from src.adapters.event_streams.run_event_stream.protocol import RunEventStream
 from src.clients.ezcareer import RunMetadata
 from src.core.config import EzcareerSettings
 from src.core.exceptions import Conflict
 from src.core.logging import get_logger
 from src.core.runners.agent_runner import AgentRunner
 from src.core.runners.enums import AgentRunStatus
-from src.core.runners.event_log import RunEventLog
 from src.core.runners.models import AgentRun
 from src.core.runners.repository import RunRepository
 
@@ -38,7 +39,7 @@ class AgentRunCoordinator:
     def __init__(
         self,
         sessions: async_sessionmaker[AsyncSession],
-        event_log: RunEventLog,
+        event_stream: RunEventStream,
         runner: AgentRunner,
         settings: EzcareerSettings,
     ):
@@ -50,7 +51,7 @@ class AgentRunCoordinator:
         self._sessions = sessions
         """Sessions for saving which process owns each run and how it ended"""
 
-        self._event_log = event_log
+        self._event_stream = event_stream
         """Where each run's events are kept"""
 
         self._runner = runner
@@ -62,9 +63,12 @@ class AgentRunCoordinator:
         self._tasks: dict[str, asyncio.Task[tuple[AgentRunStatus, str | None]]] = {}
         """The task of each run this process owns, until it ends"""
 
-        self._ending: set[asyncio.Task[None]] = set()
+        self._supervise_tasks: set[asyncio.Task[None]] = set()
         """The tasks waiting for each run's task to save its end, which shutdown
         waits for"""
+
+        self._looping: asyncio.Future[list[None]] | None = None
+        """The heartbeat and sweep loops, once started"""
 
     async def register_run(
         self,
@@ -75,7 +79,7 @@ class AgentRunCoordinator:
         task_id: str | None = None,
     ) -> AgentRun:
         """A new run of the user's agent on the thread owned here, following task_id
-        if given; Conflict while the thread's run is running"""
+        if given and replacing its last run and events; Conflict while that runs"""
         async with self._sessions() as session, session.begin():
             repository = RunRepository(session)
             await repository.lock_thread(thread_id)
@@ -83,7 +87,7 @@ class AgentRunCoordinator:
             if current is not None and current.status == AgentRunStatus.RUNNING:
                 raise Conflict("Wait for the current reply to finish")
             await repository.delete_thread_runs(thread_id)
-            return await repository.create(
+            agent_run = await repository.create(
                 AgentRun(
                     id=secrets.token_hex(8),
                     user_id=user_id,
@@ -96,8 +100,11 @@ class AgentRunCoordinator:
                     heartbeat_at=func.now(),
                 )
             )
+        if current is not None:
+            await self._event_stream.delete(current.id)
+        return agent_run
 
-    async def _save_end(
+    async def _supervise_run(
         self,
         agent_run: AgentRun,
         task: asyncio.Task[tuple[AgentRunStatus, str | None]],
@@ -118,7 +125,7 @@ class AgentRunCoordinator:
         if not saved:
             logger.warning("run_lost", run_id=agent_run.id)
             return
-        await self._event_log.end(agent_run.id)
+        await self._event_stream.end(agent_run.id)
         if task_id:
             async with self._sessions() as session, session.begin():
                 await RunRepository(session).delete_tool_results(task_id)
@@ -133,9 +140,9 @@ class AgentRunCoordinator:
         if stale := self._tasks.get(agent_run.id):
             stale.cancel()
         self._tasks[agent_run.id] = task
-        ending = asyncio.create_task(self._save_end(agent_run, task))
-        self._ending.add(ending)
-        ending.add_done_callback(self._ending.discard)
+        supervise_task = asyncio.create_task(self._supervise_run(agent_run, task))
+        self._supervise_tasks.add(supervise_task)
+        supervise_task.add_done_callback(self._supervise_tasks.discard)
 
     async def fail_run(self, agent_run: AgentRun) -> None:
         """End a run whose turn never started as failed and stop its readers"""
@@ -144,7 +151,7 @@ class AgentRunCoordinator:
                 agent_run.id, self.owner, AgentRunStatus.FAILED, None
             )
         if saved:
-            await self._event_log.end(agent_run.id)
+            await self._event_stream.end(agent_run.id)
 
     async def heartbeat(self) -> None:
         """Mark this process's runs alive and cancel the task of each run another
@@ -168,19 +175,23 @@ class AgentRunCoordinator:
             logger.info("run_taken_over", run_id=run.id)
             self.supervise(run, asyncio.create_task(self._runner.run(run, None)))
 
-    async def run(self) -> None:
-        """Heartbeat and sweep at once and then on their intervals until cancelled"""
-        await asyncio.gather(
+    def start(self) -> None:
+        """Heartbeat and sweep at once and then on their intervals until aclose"""
+        self._looping = asyncio.gather(
             _loop_step("heartbeat", self._settings.heartbeat_seconds, self.heartbeat),
             _loop_step("sweep", self._settings.sweep_seconds, self.sweep),
         )
 
     async def aclose(self) -> None:
-        """Stop every run's task, wait for those saving their run's end, and let the
-        next process take the rest over at once"""
+        """Stop the loops and every run's task, wait for runs saving their end, and
+        let the next process take the rest over at once"""
+        if self._looping is not None:
+            self._looping.cancel()
+            with suppress(asyncio.CancelledError):
+                await self._looping
         for task in self._tasks.values():
             task.cancel()
-        await asyncio.gather(*self._ending, return_exceptions=True)
+        await asyncio.gather(*self._supervise_tasks, return_exceptions=True)
         async with self._sessions() as session, session.begin():
             await RunRepository(session).update_heartbeats(
                 self.owner, behind=timedelta(hours=1)

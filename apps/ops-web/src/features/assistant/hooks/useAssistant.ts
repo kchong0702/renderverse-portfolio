@@ -139,3 +139,43 @@ export function useOlderMessages(
 
   return setSentinel;
 }
+
+const CHARS_PER_SECOND = 120;
+
+const MAX_LAG_SECONDS = 1;
+
+export function useSmoothText(text: string, streaming: boolean) {
+  const typing =
+    streaming && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const [shown, setShown] = useState({ typing, length: text.length });
+  const target = useRef(text.length);
+  if (shown.typing !== typing) setShown({ typing, length: text.length });
+
+  useEffect(() => {
+    target.current = text.length;
+  }, [text]);
+
+  useEffect(() => {
+    if (!typing) return;
+    let last = performance.now();
+    let frame = requestAnimationFrame(function tick(now) {
+      const seconds = (now - last) / 1000;
+      last = now;
+      setShown((current) => {
+        const from = Math.max(
+          current.length,
+          target.current - CHARS_PER_SECOND * MAX_LAG_SECONDS,
+        );
+        if (from >= target.current) return current;
+        return {
+          ...current,
+          length: Math.min(target.current, from + CHARS_PER_SECOND * seconds),
+        };
+      });
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [typing]);
+
+  return typing ? text.slice(0, Math.floor(shown.length)) : text;
+}

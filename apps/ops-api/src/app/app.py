@@ -1,6 +1,5 @@
-import asyncio
 import secrets
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI
@@ -59,13 +58,10 @@ def create_app(container: Container | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        running = asyncio.create_task(container.run_coordinator().run())
+        container.run_coordinator().start()
         yield
-        running.cancel()
-        with suppress(asyncio.CancelledError):
-            await running
         await container.run_coordinator().aclose()
-        await container.run_event_log().aclose()
+        await container.run_event_stream().aclose()
         await container.artifact().aclose()
         await container.engine().dispose()
         await container.ezcareer().aclose()

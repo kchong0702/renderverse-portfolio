@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from structlog.testing import capture_logs
 
+from src.adapters.event_streams import PostgresRunEventStream
 from src.clients.ezcareer import (
     Answer,
     ApprovalRequired,
@@ -43,11 +44,12 @@ from src.core.runners import (
     AgentRunStatus,
     AgentToolResult,
     ReadTool,
+    RunRepository,
     ToolError,
     ToolExecutor,
 )
 from src.db.base import utcnow
-from tests.conftest import sqlite_event_log
+from tests.conftest import sqlite_event_stream
 
 SETTINGS = EzcareerSettings(
     replay_ttl_seconds=60,
@@ -143,16 +145,16 @@ def _runner(
     ] = _as_is,
 ) -> tuple[AgentRunner, AgentRunCoordinator]:
     """A runner over the scripted harness with one shelf tool, and its coordinator"""
-    log = sqlite_event_log(factory, SETTINGS)
+    event_stream = sqlite_event_stream(factory, SETTINGS)
     runner = AgentRunner(
         cast(EzcareerClient, harness),
         ToolExecutor([ReadTool("shelf", _Input, shelf)], factory),
         factory,
-        log,
+        event_stream,
         SETTINGS,
         dispatch,
     )
-    return runner, AgentRunCoordinator(factory, log, runner, SETTINGS)
+    return runner, AgentRunCoordinator(factory, event_stream, runner, SETTINGS)
 
 
 def _supervise(
@@ -311,6 +313,30 @@ async def test_reconnecting_skips_what_the_client_saw_and_refuses_another_runs_i
         await runner.reconnect_stream("chat-1", "not-an-id")
     with pytest.raises(NotFound):
         await runner.reconnect_stream("chat-2", None)
+
+
+async def test_the_last_event_kept_while_a_read_waited_in_vain_is_still_sent(
+    factory, monkeypatch
+):
+    runner, coordinator = _runner(_Harness(), factory)
+    agent_run = await coordinator.register_run(uuid4(), "chat-1", "agent", None)
+    read = PostgresRunEventStream.read
+
+    async def ends_unheard(
+        stream: PostgresRunEventStream, run_id: str, after: int, wait: float
+    ) -> list[tuple[int, dict[str, Any]]]:
+        """Keep the run's last event and save its end as the read times out"""
+        monkeypatch.setattr(PostgresRunEventStream, "read", read)
+        await stream.append(run_id, Completed(reply="Done.").model_dump(mode="json"))
+        async with factory() as session, session.begin():
+            await RunRepository(session).update_status(
+                run_id, coordinator.owner, AgentRunStatus.COMPLETED, None
+            )
+        return []
+
+    monkeypatch.setattr(PostgresRunEventStream, "read", ends_unheard)
+
+    assert await _statuses(runner.stream(agent_run.id)) == ["completed"]
 
 
 async def test_the_tools_a_task_asks_for_are_executed_and_their_results_sent(
@@ -639,7 +665,7 @@ async def test_a_run_taken_over_reaches_the_task_its_events_announced(factory):
     ]
     runner, coordinator = _runner(harness, factory)
     agent_run = await coordinator.register_run(uuid4(), "chat-1", "agent", None)
-    await sqlite_event_log(factory, SETTINGS).append(
+    await sqlite_event_stream(factory, SETTINGS).append(
         agent_run.id, TaskStarted(task_id="task-2").model_dump(mode="json")
     )
 

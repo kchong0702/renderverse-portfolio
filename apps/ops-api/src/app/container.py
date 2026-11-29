@@ -2,6 +2,7 @@ from itertools import chain
 
 from dependency_injector import containers, providers
 
+from src.adapters.event_streams import create_run_event_stream
 from src.adapters.job_sources import build_job_source
 from src.adapters.oauth_providers import build_providers
 from src.adapters.storage import create_storage
@@ -12,7 +13,6 @@ from src.core.config import get_settings
 from src.core.runners import (
     AgentRunCoordinator,
     AgentRunner,
-    PostgresRunEventLog,
     ToolExecutor,
     UsageLedger,
     WorkflowRunner,
@@ -54,10 +54,11 @@ class Container(containers.DeclarativeContainer):
         record_usage=ledger.provided.record,
     )
 
-    run_event_log = providers.Singleton(
-        PostgresRunEventLog,
+    run_event_stream = providers.Singleton(
+        create_run_event_stream,
         sessions=session_factory,
         settings=settings.provided.ezcareer,
+        valkey=settings.provided.valkey,
     )
 
     google = providers.Singleton(GoogleClient, settings=settings.provided.google)
@@ -112,7 +113,7 @@ class Container(containers.DeclarativeContainer):
         ezcareer=ezcareer,
         tools=tools,
         sessions=session_factory,
-        event_log=run_event_log,
+        event_stream=run_event_stream,
         settings=settings.provided.ezcareer,
         dispatch=providers.Object(dispatch_turn_events),
     )
@@ -120,7 +121,7 @@ class Container(containers.DeclarativeContainer):
     run_coordinator = providers.Singleton(
         AgentRunCoordinator,
         sessions=session_factory,
-        event_log=run_event_log,
+        event_stream=run_event_stream,
         runner=agent_runner,
         settings=settings.provided.ezcareer,
     )

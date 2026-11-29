@@ -6,15 +6,11 @@ import pytest
 from sqlalchemy import func, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from src.adapters.event_streams import PostgresRunEventStream
 from src.core.config import EzcareerSettings
-from src.core.runners import (
-    AgentRun,
-    AgentRunStatus,
-    PostgresRunEventLog,
-    RunRepository,
-)
+from src.core.runners import AgentRun, AgentRunStatus, RunRepository
 from src.db.session import create_session_factory
-from tests.core.conftest import DATABASE_URL, postgres_event_log
+from tests.core.conftest import DATABASE_URL, postgres_event_stream
 
 SETTINGS = EzcareerSettings(run_poll_seconds=30)
 """Readers poll too rarely for a test to pass on polling alone"""
@@ -48,26 +44,28 @@ async def _start(engine: AsyncEngine, user_id: UUID) -> str:
     return run.id
 
 
-async def _end(engine: AsyncEngine, log: PostgresRunEventLog, run_id: str) -> None:
-    """Save the run's end, then end it in the log"""
+async def _end(
+    engine: AsyncEngine, stream: PostgresRunEventStream, run_id: str
+) -> None:
+    """Save the run's end, then end it in the stream"""
     async with create_session_factory(engine)() as session, session.begin():
         await RunRepository(session).update_status(
             run_id, "owner", AgentRunStatus.COMPLETED, None
         )
-    await log.end(run_id)
+    await stream.end(run_id)
 
 
 @pytest.mark.postgres
 @pytest.mark.skipif(not DATABASE_URL, reason="OPS_API_TEST_DATABASE_URL is not set")
-async def test_the_first_read_starts_listening(
+async def test_the_first_waiting_read_starts_listening(
     engine: AsyncEngine, postgres_user: UUID
 ):
-    async with aclosing(postgres_event_log(engine, SETTINGS)) as log:
+    async with aclosing(postgres_event_stream(engine, SETTINGS)) as stream:
         run_id = await _start(engine, postgres_user)
-        await _end(engine, log, run_id)
+        await _end(engine, stream, run_id)
         before = await _listeners(engine)
 
-        [event async for event in log.read(run_id, 0)]
+        await stream.read(run_id, 0, 0.1)
         await asyncio.sleep(0.3)
 
         assert (before, await _listeners(engine)) == (0, 1)
@@ -79,12 +77,12 @@ async def test_a_reader_listens_again_after_its_connection_drops(
     engine: AsyncEngine, postgres_user: UUID
 ):
     async with (
-        aclosing(postgres_event_log(engine, SETTINGS)) as writer,
-        aclosing(postgres_event_log(engine, SETTINGS)) as reader,
+        aclosing(postgres_event_stream(engine, SETTINGS)) as appender,
+        aclosing(postgres_event_stream(engine, SETTINGS)) as reader,
     ):
         first = await _start(engine, postgres_user)
-        await _end(engine, writer, first)
-        [event async for event in reader.read(first, 0)]
+        await _end(engine, appender, first)
+        await reader.read(first, 0, 0.1)
         await asyncio.sleep(0.3)
         async with engine.begin() as connection:
             await connection.execute(
@@ -97,19 +95,19 @@ async def test_a_reader_listens_again_after_its_connection_drops(
 
         run_id = await _start(engine, postgres_user)
         reading = asyncio.create_task(
-            asyncio.wait_for(anext(aiter(reader.read(run_id, 0))), timeout=2)
+            asyncio.wait_for(reader.read(run_id, 0, 30), timeout=2)
         )
         await asyncio.sleep(0.3)
-        await writer.append(run_id, {"n": 1})
+        await appender.append(run_id, {"n": 1})
 
-        assert await reading == (1, {"n": 1})
-        await _end(engine, writer, run_id)
+        assert await reading == [(1, {"n": 1})]
+        await _end(engine, appender, run_id)
 
 
 async def test_a_dropped_listener_keeps_trying_until_postgres_takes_it_again(
     factory: async_sessionmaker[AsyncSession], monkeypatch: pytest.MonkeyPatch
 ):
-    log = PostgresRunEventLog(
+    stream = PostgresRunEventStream(
         factory,
         EzcareerSettings(
             reconnect_initial_wait_seconds=0, reconnect_max_wait_seconds=0
@@ -122,8 +120,8 @@ async def test_a_dropped_listener_keeps_trying_until_postgres_takes_it_again(
         if len(attempts) < 3:
             raise ConnectionRefusedError("the database system is starting up")
 
-    monkeypatch.setattr(log, "_listen", listen)
-    log._dropped(None)
-    await log._listening
+    monkeypatch.setattr(stream, "_listen", listen)
+    stream._dropped(None)
+    await stream._listening
 
     assert len(attempts) == 3

@@ -1,21 +1,21 @@
 import asyncio
-from collections.abc import AsyncIterator
 from contextlib import suppress
 from typing import Any
 
 import asyncpg
-from sqlalchemy import func, insert, select
+from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from tenacity import AsyncRetrying, wait_exponential_jitter
 
+from src.adapters.event_streams.run_event_stream.models import AgentEvent
 from src.core.config import EzcareerSettings
 from src.core.runners.enums import AgentRunStatus
-from src.core.runners.models import AgentEvent, AgentRun
+from src.core.runners.models import AgentRun
 
 _CHANNEL = "agent_runs"
 
 
-class PostgresRunEventLog:
+class PostgresRunEventStream:
     def __init__(
         self,
         sessions: async_sessionmaker[AsyncSession],
@@ -27,21 +27,21 @@ class PostgresRunEventLog:
         """Sessions for reading and writing events"""
 
         self._settings = settings
-        """How often readers poll and how long to wait before listening again"""
+        """How long to wait before listening again"""
 
         self._listener: asyncpg.Connection | None = None
         """This process's one connection listening on the channel, once open"""
 
         self._listening: asyncio.Task[None] | None = None
-        """Opening the listening connection, started by the first read or a drop"""
+        """Opening the listening connection, from the first waiting read or a drop"""
 
-        self._changed: dict[str, asyncio.Event] = {}
-        """The event each run's readers in this process wait on, by run id"""
+        self._readers: dict[str, set[asyncio.Event]] = {}
+        """The event each waiting read in this process waits on, by run id"""
 
     def _wake(self, run_id: str) -> None:
         """Wake this process's readers of the run"""
-        if changed := self._changed.pop(run_id, None):
-            changed.set()
+        for woken in self._readers.get(run_id, ()):
+            woken.set()
 
     def _notified(
         self, connection: asyncpg.Connection, pid: int, channel: str, run_id: str
@@ -109,45 +109,58 @@ class PostgresRunEventLog:
             await session.execute(select(func.pg_notify(_CHANNEL, run_id)))
         self._wake(run_id)
 
-    async def read(
+    async def delete(self, run_id: str) -> None:
+        """Delete the run's events, which deleting the run deletes too"""
+        async with self._sessions() as session, session.begin():
+            await session.execute(delete(AgentEvent).where(AgentEvent.run_id == run_id))
+
+    async def _events(
         self, run_id: str, after: int
-    ) -> AsyncIterator[tuple[int, dict[str, Any]]]:
-        """The run's events after `after`, clamped to its last, then each new one
-        until its agent_runs row ends"""
-        if self._listening is None:
-            self._listening = asyncio.create_task(self._listen_again())
+    ) -> list[tuple[int, dict[str, Any]]]:
+        """The run's seq and event of each after seq `after`, in order"""
         async with self._sessions() as session:
-            sent = min(
-                after,
-                await session.scalar(
-                    select(func.coalesce(func.max(AgentEvent.seq), 0)).where(
-                        AgentEvent.run_id == run_id
-                    )
-                ),
+            events = await session.scalars(
+                select(AgentEvent)
+                .where(AgentEvent.run_id == run_id, AgentEvent.seq > after)
+                .order_by(AgentEvent.seq)
             )
-        while True:
-            changed = self._changed.setdefault(run_id, asyncio.Event())
+            return [(event.seq, event.data) for event in events]
+
+    async def read(
+        self, run_id: str, after: int, wait: float
+    ) -> list[tuple[int, dict[str, Any]]]:
+        """The run's events after `after`, clamped to its last; when none and the run
+        is running, wait up to `wait` seconds or until a NOTIFY or this process wakes"""
+        if wait and self._listening is None:
+            self._listening = asyncio.create_task(self._listen_again())
+        woken = asyncio.Event()
+        readers = self._readers.setdefault(run_id, set())
+        readers.add(woken)
+        try:
             async with self._sessions() as session:
-                status = await session.scalar(
-                    select(AgentRun.status).where(AgentRun.id == run_id)
-                )
-                events = (
-                    await session.scalars(
-                        select(AgentEvent)
-                        .where(AgentEvent.run_id == run_id, AgentEvent.seq > sent)
-                        .order_by(AgentEvent.seq)
+                running = (
+                    await session.scalar(
+                        select(AgentRun.status).where(AgentRun.id == run_id)
                     )
-                ).all()
-            for event in events:
-                sent = event.seq
-                yield event.seq, event.data
-            if status != AgentRunStatus.RUNNING:
-                self._changed.pop(run_id, None)
-                return
-            with suppress(TimeoutError):
-                await asyncio.wait_for(
-                    changed.wait(), timeout=self._settings.run_poll_seconds
+                    == AgentRunStatus.RUNNING
                 )
+                after = min(
+                    after,
+                    await session.scalar(
+                        select(func.coalesce(func.max(AgentEvent.seq), 0)).where(
+                            AgentEvent.run_id == run_id
+                        )
+                    ),
+                )
+            if (events := await self._events(run_id, after)) or not running or not wait:
+                return events
+            with suppress(TimeoutError):
+                await asyncio.wait_for(woken.wait(), timeout=wait)
+            return await self._events(run_id, after)
+        finally:
+            readers.discard(woken)
+            if not readers:
+                del self._readers[run_id]
 
     async def get_last(
         self, run_id: str, status: str | None = None
@@ -168,4 +181,4 @@ class PostgresRunEventLog:
             await self._listener.close()
 
 
-__all__ = ["PostgresRunEventLog"]
+__all__ = ["PostgresRunEventStream"]

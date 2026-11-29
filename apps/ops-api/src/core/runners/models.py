@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any
 
 from pydantic import TypeAdapter
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, Text, text
+from sqlalchemy import BigInteger, DateTime, Index, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.clients.ezcareer import RunMetadata
@@ -50,21 +50,6 @@ class AgentRun(UserScopedMixin, AuditMixin, Base):
 
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     """When the run ended; None while it runs"""
-
-
-class AgentEvent(UserScopedMixin, AuditMixin, Base):
-    __tablename__ = "agent_events"
-
-    run_id: Mapped[str] = mapped_column(
-        ForeignKey("agent_runs.id", ondelete="CASCADE"), primary_key=True
-    )
-    """The run the event belongs to"""
-
-    seq: Mapped[int] = mapped_column(primary_key=True)
-    """The event's number in its run, from 1"""
-
-    data: Mapped[dict[str, Any]]
-    """The event"""
 
 
 class AgentModelCall(IdMixin, UserScopedMixin, AuditMixin, Base):
@@ -138,4 +123,4 @@ class AgentToolResult(UserScopedMixin, AuditMixin, Base):
     task's run ends"""
 
 
-__all__ = ["AgentEvent", "AgentModelCall", "AgentRun", "AgentToolResult"]
+__all__ = ["AgentModelCall", "AgentRun", "AgentToolResult"]

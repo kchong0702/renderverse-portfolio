@@ -12,9 +12,9 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from src.adapters.event_streams import PostgresRunEventStream
 from src.core.auth.models import User
 from src.core.config import EzcareerSettings
-from src.core.runners import PostgresRunEventLog
 from src.db import models  # noqa: F401
 from src.db.base import Base
 from src.db.session import create_session_factory
@@ -28,11 +28,11 @@ needs_postgres = [
 ]
 
 
-def postgres_event_log(
+def postgres_event_stream(
     engine: AsyncEngine, settings: EzcareerSettings
-) -> PostgresRunEventLog:
-    """A run event log of its own, like one more ops-api process's"""
-    return PostgresRunEventLog(create_session_factory(engine), settings)
+) -> PostgresRunEventStream:
+    """A run event stream of its own, like one more ops-api process's"""
+    return PostgresRunEventStream(create_session_factory(engine), settings)
 
 
 @pytest.fixture

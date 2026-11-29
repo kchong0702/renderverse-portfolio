@@ -37,6 +37,7 @@ import {
   useDocuments,
   useOlderMessages,
   useSendMessage,
+  useSmoothText,
   useStop,
 } from "../hooks/useAssistant";
 import {
@@ -623,6 +624,10 @@ function Working({
           substeps[current.step.name]?.[substep.name]),
     ) ?? [];
   const thought = turn.parts.filter((part) => part.kind === "thinking").at(-1);
+  const thinking = useSmoothText(
+    thought?.text ?? "",
+    thought === turn.parts.at(-1) && turn.connection.status === "connected",
+  );
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -721,7 +726,7 @@ function Working({
       )}
       {thought && (
         <p className="text-ink-3 m-0 mt-0.5 line-clamp-2 text-[13px] italic">
-          {thought.text.trim()}
+          {thinking.trim()}
         </p>
       )}
     </div>
@@ -771,6 +776,14 @@ function ProposedEdits({
         </Link>
       )}
     </div>
+  );
+}
+
+function Reply({ text, streaming }: { text: string; streaming: boolean }) {
+  return (
+    <p className="text-ink m-0 text-sm whitespace-pre-wrap">
+      {useSmoothText(text, streaming)}
+    </p>
   );
 }
 
@@ -864,9 +877,15 @@ function Turn({
       {turn.parts.map(
         (part, index) =>
           part.kind === "text" && (
-            <p key={index} className="text-ink m-0 text-sm whitespace-pre-wrap">
-              {part.text}
-            </p>
+            <Reply
+              key={index}
+              text={part.text}
+              streaming={
+                running &&
+                index === turn.parts.length - 1 &&
+                turn.connection.status === "connected"
+              }
+            />
           ),
       )}
       {proposed.map((part) => (

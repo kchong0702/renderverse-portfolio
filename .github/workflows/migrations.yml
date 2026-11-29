@@ -23,10 +23,20 @@ jobs:
           --health-interval 2s
           --health-timeout 5s
           --health-retries 15
+      valkey:
+        image: valkey/valkey:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
 
     env:
       OPS_API_DATABASE__URL: postgresql+asyncpg://ops:ops@localhost:5432/ops
       OPS_API_TEST_DATABASE_URL: postgresql+asyncpg://ops:ops@localhost:5432/ops
+      OPS_API_TEST_VALKEY_URL: valkey://localhost:6379/0
 
     defaults:
       run:
@@ -53,8 +63,8 @@ jobs:
           uv run alembic downgrade base
           uv run alembic upgrade head
 
-      - name: Test against the migrated database (row level security)
-        run: uv run pytest -m postgres
+      - name: Test against the migrated database (row level security) and Valkey
+        run: uv run pytest -m "postgres or valkey"
 
   ezcareer-harness:
     runs-on: ubuntu-latest

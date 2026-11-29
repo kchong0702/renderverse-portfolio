@@ -15,6 +15,10 @@ class RunRepository(Repository):
             select(func.pg_advisory_xact_lock(func.hashtext(thread_id)))
         )
 
+    async def get_run(self, run_id: str) -> AgentRun | None:
+        """The run with this id, or None when it is gone"""
+        return await self._session.get(AgentRun, run_id)
+
     async def get_thread_run(self, thread_id: str) -> AgentRun | None:
         """The thread's run, the one it kept from its last turn"""
         return await self._session.scalar(

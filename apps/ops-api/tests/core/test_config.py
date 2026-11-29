@@ -97,3 +97,8 @@ def test_cookies_are_secure_on_https():
 def test_a_jsearch_encryption_key_fernet_cannot_use_fails_at_startup():
     with pytest.raises(ValidationError, match="Fernet key"):
         JSearchSettings(encryption_key="not-a-fernet-key")
+
+
+def test_a_valkey_event_stream_without_a_url_fails_at_startup():
+    with pytest.raises(ValidationError, match="OPS_API_VALKEY__URL"):
+        Settings(ezcareer={"event_stream": "valkey"}, valkey={"url": ""})
