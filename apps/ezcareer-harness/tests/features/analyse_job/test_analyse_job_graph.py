@@ -162,7 +162,7 @@ async def test_a_pasted_posting_is_analysed_without_a_fetch():
 
     analysis = result["analysis"]
     assert analysis.url is None
-    assert [line.text for line in analysis.lines] == [
+    assert [line.text for line in analysis.posting_lines] == [
         "Senior Backend Engineer at Acme",
         "5+ years of Python in production",
     ]
@@ -219,11 +219,11 @@ async def test_a_link_and_pasted_text_both_reach_the_agent_numbered_on(posting):
     )
 
     prompt = model.requests[0][1].text
-    page_lines = len(result["analysis"].lines) - 2
+    page_lines = len(result["analysis"].posting_lines) - 2
     assert '<posting untrusted source="link">' in prompt
     assert '<posting untrusted source="pasted">' in prompt
     assert f"[{page_lines + 1}] Visa sponsorship available" in prompt
-    assert [line.text for line in result["analysis"].lines[-2:]] == [
+    assert [line.text for line in result["analysis"].posting_lines[-2:]] == [
         "Visa sponsorship available",
         "Apply by Friday",
     ]
@@ -256,7 +256,7 @@ async def test_a_failed_fetch_carries_on_with_the_pasted_text():
 
     prompt = model.requests[0][1].text
     assert 'source="link"' not in prompt
-    assert [line.id for line in result["analysis"].lines] == [1, 2]
+    assert [line.id for line in result["analysis"].posting_lines] == [1, 2]
 
 
 async def test_neither_a_page_nor_pasted_text_that_is_a_posting_fails_the_flow(
