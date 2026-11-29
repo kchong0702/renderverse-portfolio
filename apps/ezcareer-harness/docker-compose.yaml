@@ -6,6 +6,7 @@ services:
       dockerfile: apps/ezcareer-harness/Dockerfile
       target: ezcareer-harness
     restart: always
+    mem_limit: 1g
     depends_on:
       artifact-service:
         condition: service_started
@@ -15,6 +16,13 @@ services:
     environment:
       EZCAREER_HARNESS_ARTIFACT_SERVICE__URL: http://artifact-service:8000/artifact-service
       EZCAREER_HARNESS_OBSERVABILITY__OTLP_ENDPOINT: ${OTLP_ENDPOINT:-http://otel-collector:4318}
+    healthcheck:
+      test: python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ezcareer/health', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      start_interval: 5s
+      retries: 3
     extra_hosts:
       - host.docker.internal:host-gateway
     ports:

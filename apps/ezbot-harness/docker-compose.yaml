@@ -9,8 +9,16 @@ services:
       <<: *build
       target: laya
     restart: always
+    mem_limit: 3g
     environment:
       LAYA_THREADS: "${LAYA_THREADS:-2}"
+    healthcheck:
+      test: python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      start_interval: 5s
+      retries: 3
     ports:
       - "127.0.0.1:${LAYA_HOST_PORT:-8001}:8000"
 
@@ -20,6 +28,7 @@ services:
       <<: *build
       target: ezbot
     restart: always
+    mem_limit: 512m
     depends_on:
       - laya
     env_file:
@@ -29,6 +38,13 @@ services:
       EZBOT_INTENT__URL: http://laya:8000
       EZBOT_OBSERVABILITY__OTLP_ENDPOINT: ${OTLP_ENDPOINT:-http://otel-collector:4318}
       EZBOT_RATE_LIMIT__CLIENT_IP_HEADER: cf-connecting-ip
+    healthcheck:
+      test: python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      start_interval: 5s
+      retries: 3
     extra_hosts:
       - host.docker.internal:host-gateway
     ports:
