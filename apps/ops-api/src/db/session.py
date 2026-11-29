@@ -25,14 +25,12 @@ def create_engine(settings: DatabaseSettings) -> AsyncEngine:
         echo=settings.echo,
     )
 
-    if engine.dialect.name == "postgresql":
-
-        @event.listens_for(engine.sync_engine, "connect", insert=True)
-        def _set_search_path(dbapi_connection, _record) -> None:
-            cursor = dbapi_connection.cursor()
-            cursor.execute(f'SET search_path TO "{settings.schema_name}"')
-            cursor.close()
-            dbapi_connection.commit()
+    @event.listens_for(engine.sync_engine, "connect", insert=True)
+    def _set_search_path(dbapi_connection, _record) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute(f'SET search_path TO "{settings.schema_name}"')
+        cursor.close()
+        dbapi_connection.commit()
 
     return engine
 

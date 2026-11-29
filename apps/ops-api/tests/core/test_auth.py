@@ -4,6 +4,7 @@ from datetime import timedelta
 import httpx2
 import pytest
 from sqlalchemy import Engine, create_engine, func, select, update
+from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.orm import Session
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
@@ -13,7 +14,7 @@ from src.core.auth.enums import Role
 from src.core.auth.models import AuthIdentity, AuthSession, User
 from src.core.auth.passwords import verify_password
 from src.core.auth.service import AuthService
-from src.core.config import get_settings, reload_settings
+from src.core.config import get_settings
 from src.db.base import Base, utcnow
 from tests.conftest import OWNER, PREFIX
 
@@ -385,14 +386,13 @@ def cli_database(monkeypatch, tmp_path) -> Iterator[Engine]:
     Base.metadata.create_all(engine)
     with Session(engine) as session, session.begin():
         session.add(User(email=OWNER))
-    monkeypatch.setenv(
-        "OPS_API_DATABASE__URL", f"sqlite+aiosqlite:///{tmp_path}/ops.db"
+    monkeypatch.setattr(
+        "src.core.auth.cli.create_engine",
+        lambda settings: create_async_engine(f"sqlite+aiosqlite:///{tmp_path}/ops.db"),
     )
     monkeypatch.setattr("src.core.auth.cli.getpass", lambda prompt: PASSWORD)
-    reload_settings()
     yield engine
     engine.dispose()
-    get_settings.cache_clear()
 
 
 def test_set_password_command_sets_a_users_password(cli_database, capsys):
