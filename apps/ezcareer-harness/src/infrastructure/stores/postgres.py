@@ -1,4 +1,5 @@
 import asyncio
+from functools import partial
 
 from a2a.server.cluster import DatabaseTaskEventStream, VersionedDatabaseTaskStore
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
@@ -6,9 +7,26 @@ from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 from sqlalchemy import event, make_url, text
+from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.pool import ConnectionPoolEntry
 
 from src.core.config import DatabaseSettings
+
+
+def _set_search_path(
+    schema_name: str, dbapi_connection: DBAPIConnection, _record: ConnectionPoolEntry
+) -> None:
+    """Make a new engine connection work in schema_name"""
+    cursor = dbapi_connection.cursor()
+    cursor.execute(f'SET search_path TO "{schema_name}"')
+    cursor.close()
+    dbapi_connection.commit()
+
+
+async def _set_pool_search_path(schema_name: str, connection: AsyncConnection) -> None:
+    """Make a new pool connection work in schema_name"""
+    await connection.execute(f'SET search_path TO "{schema_name}"')
 
 
 def create_engine(settings: DatabaseSettings) -> AsyncEngine:
@@ -19,24 +37,18 @@ def create_engine(settings: DatabaseSettings) -> AsyncEngine:
         settings.url.get_secret_value(),
         pool_size=settings.pool_size,
     )
-
-    @event.listens_for(engine.sync_engine, "connect", insert=True)
-    def _set_search_path(dbapi_connection, _record) -> None:
-        cursor = dbapi_connection.cursor()
-        cursor.execute(f'SET search_path TO "{settings.schema_name}"')
-        cursor.close()
-        dbapi_connection.commit()
-
+    event.listen(
+        engine.sync_engine,
+        "connect",
+        partial(_set_search_path, settings.schema_name),
+        insert=True,
+    )
     return engine
 
 
 def create_pool(settings: DatabaseSettings) -> AsyncConnectionPool:
     """A closed psycopg pool, for LangGraph's checkpointer, working in the harness's
     schema; setup_postgres opens it"""
-
-    async def set_search_path(connection: AsyncConnection) -> None:
-        await connection.execute(f'SET search_path TO "{settings.schema_name}"')
-
     return AsyncConnectionPool(
         make_url(settings.url.get_secret_value())
         .set(drivername="postgresql")
@@ -44,7 +56,7 @@ def create_pool(settings: DatabaseSettings) -> AsyncConnectionPool:
         min_size=1,
         max_size=settings.pool_size,
         open=False,
-        configure=set_search_path,
+        configure=partial(_set_pool_search_path, settings.schema_name),
         kwargs={
             "autocommit": True,
             "prepare_threshold": 0,

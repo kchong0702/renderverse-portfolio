@@ -1,18 +1,31 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from functools import partial
 from typing import Annotated
 
 from fastapi import Depends, Request
 from sqlalchemy import event
+from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.pool import ConnectionPoolEntry
 
 from src.core.config import DatabaseSettings
+
+
+def _set_search_path(
+    schema_name: str, dbapi_connection: DBAPIConnection, _record: ConnectionPoolEntry
+) -> None:
+    """Make a new connection work in schema_name"""
+    cursor = dbapi_connection.cursor()
+    cursor.execute(f'SET search_path TO "{schema_name}"')
+    cursor.close()
+    dbapi_connection.commit()
 
 
 def create_engine(settings: DatabaseSettings) -> AsyncEngine:
@@ -26,14 +39,12 @@ def create_engine(settings: DatabaseSettings) -> AsyncEngine:
     )
 
     if engine.dialect.name == "postgresql":
-
-        @event.listens_for(engine.sync_engine, "connect", insert=True)
-        def _set_search_path(dbapi_connection, _record) -> None:
-            cursor = dbapi_connection.cursor()
-            cursor.execute(f'SET search_path TO "{settings.schema_name}"')
-            cursor.close()
-            dbapi_connection.commit()
-
+        event.listen(
+            engine.sync_engine,
+            "connect",
+            partial(_set_search_path, settings.schema_name),
+            insert=True,
+        )
     return engine
 
 
