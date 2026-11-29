@@ -1,7 +1,6 @@
 services:
   artifact-service:
-    image: artifact-service:${TAG:-dev}
-    profiles: ["apps"]
+    image: ${ARTIFACT_SERVICE_IMAGE:-artifact-service:dev}
     build:
       context: ../..
       dockerfile: apps/artifact-service/Dockerfile

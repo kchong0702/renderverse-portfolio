@@ -4,8 +4,7 @@ x-build: &build
 
 services:
   laya:
-    image: ezbot-laya:${TAG:-dev}
-    profiles: ["apps"]
+    image: ${EZBOT_LAYA_IMAGE:-ezbot-laya:dev}
     build:
       <<: *build
       target: laya
@@ -16,8 +15,7 @@ services:
       - "127.0.0.1:${LAYA_HOST_PORT:-8001}:8000"
 
   ezbot:
-    image: ezbot:${TAG:-dev}
-    profiles: ["apps"]
+    image: ${EZBOT_IMAGE:-ezbot:dev}
     build:
       <<: *build
       target: ezbot
