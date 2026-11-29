@@ -174,7 +174,7 @@ class DocumentService:
             return None
         return await self._session.get_one(Asset, profile.photo_id)
 
-    async def _keep_photo(self, user_id: UUID, upload: PhotoUpload) -> None:
+    async def _use_photo(self, user_id: UUID, upload: PhotoUpload) -> None:
         """Make a stored file the user's résumé photo and show it in every document,
         soft-deleting the photo it replaces unless a project shows it"""
         files = FileRepository(self._session)
@@ -185,9 +185,13 @@ class DocumentService:
         photo.deleted_at = None
         profiles = ProfileRepository(self._session)
         profile = await profiles.get_or_create(Profile, user_id)
-        old = profile.photo_id
-        if old and old != photo.id and not await profiles.has_project_media(old):
-            (await self._session.get_one(Asset, old)).deleted_at = utcnow()
+        previous = profile.photo_id
+        if (
+            previous
+            and previous != photo.id
+            and not await profiles.has_project_media(previous)
+        ):
+            (await self._session.get_one(Asset, previous)).deleted_at = utcnow()
         profile.photo_id = photo.id
         for document in await self._repository.list_documents(user_id):
             document.body = _prepare_for_storage(document.body, photo)
@@ -246,7 +250,7 @@ class DocumentService:
         if photo and await self._photo(user_id) is None:
             file = sha256(photo).hexdigest()
             await self._storage.put_private(f"{user_id}/{file}", photo, MediaType.PNG)
-            await self._keep_photo(
+            await self._use_photo(
                 user_id,
                 PhotoUpload(
                     sha256=file,
@@ -347,7 +351,7 @@ class DocumentService:
             )
             data["assets"][upload.sha256] = {"media_type": upload.media_type}
             document.body = type(document.body).model_validate(data)
-        await self._keep_photo(user_id, upload)
+        await self._use_photo(user_id, upload)
         return await self._read(document)
 
     async def versions(self, user_id: UUID, document_id: UUID) -> list[VersionRead]:
