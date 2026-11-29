@@ -1,0 +1,33 @@
+name: Build ezbot
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/ezbot-harness/**
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/build-ezbot.yml
+      - .github/workflows/_build-image.yml
+  workflow_dispatch:
+
+jobs:
+  ezbot:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/_build-image.yml
+    with:
+      image: ezbot
+      dockerfile: apps/ezbot-harness/Dockerfile
+      target: ezbot
+
+  ezbot-laya:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/_build-image.yml
+    with:
+      image: ezbot-laya
+      dockerfile: apps/ezbot-harness/Dockerfile
+      target: laya

@@ -1,0 +1,25 @@
+name: Build ops-web
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/ops-web/**
+      - packages/document-renderer/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/build-ops-web.yml
+      - .github/workflows/_build-image.yml
+  workflow_dispatch:
+
+jobs:
+  build:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/_build-image.yml
+    with:
+      image: ops-web
+      dockerfile: apps/ops-web/Dockerfile
+      target: ops-web

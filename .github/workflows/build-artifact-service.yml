@@ -1,0 +1,28 @@
+name: Build artifact-service
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/artifact-service/**
+      - packages/document-schema/**
+      - packages/document-renderer/**
+      - pyproject.toml
+      - uv.lock
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/build-artifact-service.yml
+      - .github/workflows/_build-image.yml
+  workflow_dispatch:
+
+jobs:
+  build:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/_build-image.yml
+    with:
+      image: artifact-service
+      dockerfile: apps/artifact-service/Dockerfile
+      target: artifact-service
