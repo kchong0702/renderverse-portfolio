@@ -12,6 +12,8 @@ services:
       - path: .env
         required: false
     environment:
-      ARTIFACT_SERVICE_OBSERVABILITY__OTLP_ENDPOINT: http://otel-collector:4318
+      ARTIFACT_SERVICE_OBSERVABILITY__OTLP_ENDPOINT: ${OTLP_ENDPOINT:-http://otel-collector:4318}
+    extra_hosts:
+      - host.docker.internal:host-gateway
     ports:
       - "127.0.0.1:${ARTIFACT_SERVICE_HOST_PORT:-8210}:8000"

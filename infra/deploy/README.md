@@ -48,7 +48,7 @@ The VM sets each one to a full reference such as `ghcr.io/<owner>/ops-api:<commi
 
 ## Profiles
 
-The services the VM runs have no profile: otel-collector, ops-web, ops-api, ops-worker, ezcareer-harness, artifact-service, ezbot and laya. Postgres and the renderverse nginx image have the `dev` profile, because production uses Supabase and Pages instead.
+The services the VM runs have no profile: ops-web, ops-api, ops-worker, ezcareer-harness, artifact-service, ezbot and laya. Postgres, the OpenTelemetry collector and the renderverse nginx image have the `dev` profile, because production uses Supabase, Pages and the VM's own collector instead.
 
 - On the VM: `docker compose up -d`.
 - Locally: `docker compose --profile dev up`, which `pnpm run start` runs.
@@ -57,7 +57,9 @@ Compose loads [`docker-compose.override.yaml`](../../docker-compose.override.yam
 
 ## Settings on the VM
 
-Each service reads its settings from its app's `.env` file, such as `apps/ops-api/.env`, and the collector from the root `.env`. blacksite-homelab writes these files on every deploy, including the database URLs of ops-api and ezcareer-harness.
+Each service reads its settings from its app's `.env` file, such as `apps/ops-api/.env`. blacksite-homelab writes these files on every deploy, including the database URLs of ops-api and ezcareer-harness.
+
+The VM runs one OpenTelemetry collector for every app, which blacksite-homelab manages and which exports to Grafana Cloud. The services that send OTLP take their endpoint from `OTLP_ENDPOINT` in the root `.env`, which blacksite-homelab sets to `http://host.docker.internal:4318`. Locally it is unset, so they send to the `otel-collector` service.
 
 ## Migrations must work with the previous commit
 
