@@ -4,20 +4,18 @@ This repository builds the images and the renderverse site, and it never deploys
 
 ## Image builds
 
-Each app has its own workflow. On a push to `main` that changes the app, it builds the app's image and pushes it to private GHCR as `ghcr.io/<owner>/<image>:<commit sha>` and `:main`. The SHA is the full 40-character commit SHA. Each workflow can also be run by hand from **Actions**; a run on another branch pushes only the SHA tag.
+Each app has its own workflow. On a push to `main` that changes the app, it builds the app's image and pushes it to private GHCR as `ghcr.io/<owner>/<image>:<full commit sha>` and `:main`. Each workflow can also be run by hand from **Actions**; a run on another branch pushes only the SHA tag.
 
-| Workflow                     | Images                   | Dockerfile and targets                                   | Rebuilds when these change                                                                                                                   |
-| ---------------------------- | ------------------------ | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `build-ops-web.yml`          | `ops-web`                | `apps/ops-web/Dockerfile`, `ops-web`                     | `apps/ops-web/`, `packages/document-renderer/`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`                                      |
-| `build-ops-api.yml`          | `ops-api`                | `apps/ops-api/Dockerfile`, `ops-api`                     | `apps/ops-api/`, `packages/document-schema/`, `pyproject.toml`, `uv.lock`                                                                    |
-| `build-ezcareer-harness.yml` | `ezcareer-harness`       | `apps/ezcareer-harness/Dockerfile`, `ezcareer-harness`   | `apps/ezcareer-harness/`, `packages/document-schema/`, `pyproject.toml`, `uv.lock`                                                           |
-| `build-artifact-service.yml` | `artifact-service`       | `apps/artifact-service/Dockerfile`, `artifact-service`   | `apps/artifact-service/`, `packages/document-schema/`, `packages/document-renderer/`, `pyproject.toml`, `uv.lock`, the three pnpm root files |
-| `build-ezbot.yml`            | `ezbot` and `ezbot-laya` | `apps/ezbot-harness/Dockerfile`, `ezbot` and `laya`      | `apps/ezbot-harness/`, `pyproject.toml`, `uv.lock`                                                                                           |
-| `build-renderverse.yml`      | `renderverse-spa`        | none: `nx run renderverse:build`, then `oras push dist/` | `apps/renderverse/`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `nx.json`                                                      |
+| Workflow                     | Images                   | Dockerfile and targets                                   | Rebuilds when these change                                                                                                                                                 |
+| ---------------------------- | ------------------------ | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `build-ops-web.yml`          | `ops-web`                | `apps/ops-web/Dockerfile`, `ops-web`                     | `apps/ops-web/`, `packages/document-renderer/`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`                                                                    |
+| `build-ops-api.yml`          | `ops-api`                | `apps/ops-api/Dockerfile`, `ops-api`                     | `apps/ops-api/`, `packages/document-schema/`, `pyproject.toml`, `uv.lock`                                                                                                  |
+| `build-ezcareer-harness.yml` | `ezcareer-harness`       | `apps/ezcareer-harness/Dockerfile`, `ezcareer-harness`   | `apps/ezcareer-harness/`, `packages/document-schema/`, `pyproject.toml`, `uv.lock`                                                                                         |
+| `build-artifact-service.yml` | `artifact-service`       | `apps/artifact-service/Dockerfile`, `artifact-service`   | `apps/artifact-service/`, `packages/document-schema/`, `packages/document-renderer/`, `pyproject.toml`, `uv.lock`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml` |
+| `build-ezbot.yml`            | `ezbot` and `ezbot-laya` | `apps/ezbot-harness/Dockerfile`, `ezbot` and `laya`      | `apps/ezbot-harness/`, `pyproject.toml`, `uv.lock`                                                                                                                         |
+| `build-renderverse.yml`      | `renderverse-spa`        | none: `nx run renderverse:build`, then `oras push dist/` | `apps/renderverse/`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `nx.json`                                                                                    |
 
-Every workflow also runs when its own file changes, and the image workflows when [`_build-image.yml`](../../.github/workflows/_build-image.yml) changes. That reusable workflow checks out the commit, logs in to GHCR with the job's token, and builds and pushes one image with Buildx. ops-worker runs the ops-api image, so it has no image of its own.
-
-Because each app builds only when it changes, a commit has images only for the apps it changed. That is why each image has its own variable in the compose files.
+Every workflow also runs when its own file changes, and the image workflows when the reusable [`_build-image.yml`](../../.github/workflows/_build-image.yml) they call changes. ops-worker runs the ops-api image, so it has no image of its own.
 
 ## The renderverse artifact
 
@@ -35,7 +33,7 @@ The password is a secret only to keep it out of the logs: the built site contain
 
 ## Compose image variables
 
-Each deployed service reads its image from one variable, so blacksite-homelab can run each image at its own commit:
+A commit has images only for the apps it changed, so each deployed service reads its image from its own variable and blacksite-homelab can run each image at its own commit:
 
 | Service                    | Variable                 | Default                |
 | -------------------------- | ------------------------ | ---------------------- |
