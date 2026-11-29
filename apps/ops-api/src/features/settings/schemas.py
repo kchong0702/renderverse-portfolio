@@ -4,7 +4,7 @@ from datetime import time
 from typing import Literal
 from zoneinfo import available_timezones
 
-from pydantic import BaseModel, Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from src.clients.ezcareer import ModelChoice
 
@@ -18,6 +18,8 @@ ConnectionStatus = Literal[
 
 
 class Automation(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     tailor_strong_matches: bool
     """Draft a tailored résumé for new picks scoring 85 or more"""
 
@@ -35,6 +37,8 @@ class Automation(BaseModel):
 
 
 class Scheduling(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     work_day_start: time
     """Earliest time meetings are offered"""
 
@@ -50,6 +54,8 @@ class Scheduling(BaseModel):
 
 
 class SearchQuota(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     remaining: int
     """Searches left on the JSearch key this period"""
 
@@ -58,6 +64,8 @@ class SearchQuota(BaseModel):
 
 
 class Connection(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: ConnectionId
     """Which service"""
 
@@ -72,11 +80,15 @@ class Connection(BaseModel):
 
 
 class JSearchKey(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     api_key: SecretStr = Field(min_length=1)
     """The user's RapidAPI key for JSearch; unbounded, so a 422 never echoes it"""
 
 
 class SettingsRead(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     automation: Automation
     """What agents do without being asked"""
 
@@ -91,6 +103,8 @@ class SettingsRead(BaseModel):
 
 
 class AutomationUpdate(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     tailor_strong_matches: bool | None = None
     """Turn tailored résumé drafts on or off; None leaves it unchanged"""
 
@@ -108,6 +122,8 @@ class AutomationUpdate(BaseModel):
 
 
 class SchedulingUpdate(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     work_day_start: time | None = None
     """New start of the work day; None leaves it unchanged"""
 
@@ -131,6 +147,8 @@ class SchedulingUpdate(BaseModel):
 
 class SettingsUpdate(BaseModel):
     """Only the fields sent are changed"""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
 
     automation: AutomationUpdate | None = None
     """Changes to the automation rules"""

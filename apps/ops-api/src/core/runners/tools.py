@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import override
 from uuid import UUID
 
-from pydantic import BaseModel, JsonValue, RootModel, ValidationError
+from pydantic import BaseModel, ConfigDict, JsonValue, RootModel, ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -18,6 +18,8 @@ logger = get_logger(__name__)
 
 
 class ToolError(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     error: str
     """Why ops-api cannot execute the tool, such as No such document"""
 

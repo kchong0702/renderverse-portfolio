@@ -5,7 +5,7 @@ from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.db.session import session_scope
@@ -17,6 +17,8 @@ from src.features.settings.repository import SettingsRepository
 
 
 class ApplicationsRequest(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     execute_tool: Literal["applications"]
     """A paused run asks for the user's applications"""
 

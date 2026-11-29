@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, PlainSerializer
 
 
 class Render(BaseModel):
-    model_config = ConfigDict(val_json_bytes="base64")
+    model_config = ConfigDict(val_json_bytes="base64", use_attribute_docstrings=True)
 
     artifact: Annotated[
         bytes,

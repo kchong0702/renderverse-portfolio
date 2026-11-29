@@ -12,6 +12,8 @@ from src.clients.ezcareer.types import ModelFamily
 
 
 class FamilyModels(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     family: ModelFamily
     """The provider"""
 
@@ -20,11 +22,15 @@ class FamilyModels(BaseModel):
 
 
 class ModelCatalog(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     families: list[FamilyModels]
     """Every provider ezcareer-harness offers, with its models"""
 
 
 class ModelChoice(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     family: ModelFamily
     """The model's provider"""
 
@@ -33,11 +39,15 @@ class ModelChoice(BaseModel):
 
 
 class RunMetadata(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     model: ModelChoice | None = Field(default=None, exclude_if=lambda v: v is None)
     """The model the user picked; None leaves it to ezcareer-harness"""
 
 
 class MessageMetadata(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     created_at: datetime
     """When the user wrote the message, in UTC"""
 
@@ -46,6 +56,8 @@ class MessageMetadata(BaseModel):
 
 
 class Widget(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     label: str | None = None
     """Text the widget shows; shown only when set"""
 
@@ -69,6 +81,8 @@ class Widget(BaseModel):
 
 
 class Answer(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     input: str | None = None
     """What the user typed in the widget's input field, if anything"""
 
@@ -77,6 +91,8 @@ class Answer(BaseModel):
 
 
 class Decision(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     type: Literal["approve", "reject"]
     """Whether the user lets the tool call run"""
 
@@ -85,11 +101,15 @@ class Decision(BaseModel):
 
 
 class Decisions(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     decisions: list[Decision]
     """One decision per tool call the paused task asked about, in its order"""
 
 
 class Completed(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: Literal["completed"] = "completed"
     """The run finished"""
 
@@ -98,6 +118,8 @@ class Completed(BaseModel):
 
 
 class InputRequired(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: Literal["input_required"] = "input_required"
     """The run paused to ask the user something"""
 
@@ -109,6 +131,8 @@ class InputRequired(BaseModel):
 
 
 class Action(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     name: str
     """The tool the model called, such as update_profile"""
 
@@ -117,6 +141,8 @@ class Action(BaseModel):
 
 
 class ApprovalRequired(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: Literal["approval_required"] = "approval_required"
     """The run paused before tool calls the user must approve"""
 
@@ -128,6 +154,8 @@ class ApprovalRequired(BaseModel):
 
 
 class NextScreen(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     label: str
     """The button's text, such as Add a fact in Portfolio"""
 
@@ -136,6 +164,8 @@ class NextScreen(BaseModel):
 
 
 class Failed(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: Literal["failed"] = "failed"
     """The run stopped without a reply"""
 
@@ -147,7 +177,7 @@ class Failed(BaseModel):
 
 
 class ToolRequest(BaseModel):
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="allow", use_attribute_docstrings=True)
 
     execute_tool: str
     """The tool a paused run asks ops-api to execute, such as documents; the rest
@@ -160,6 +190,8 @@ returns the tool result the run resumes with"""
 
 
 class ToolsRequested(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: Literal["tools_requested"] = "tools_requested"
     """The task paused for ops-api to execute tools; never sent to the browser"""
 
@@ -171,6 +203,8 @@ class ToolsRequested(BaseModel):
 
 
 class TaskStarted(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: Literal["started"] = "started"
     """The run started"""
 
@@ -179,6 +213,8 @@ class TaskStarted(BaseModel):
 
 
 class Thinking(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: Literal["thinking"] = "thinking"
     """The model reasoned"""
 
@@ -190,6 +226,8 @@ class Thinking(BaseModel):
 
 
 class Text(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: Literal["text"] = "text"
     """The model wrote"""
 
@@ -201,6 +239,8 @@ class Text(BaseModel):
 
 
 class Step(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: str
     """The tool call or graph task the step is"""
 
@@ -222,6 +262,8 @@ class Step(BaseModel):
 
 
 class StepUpdate(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: Literal["step"] = "step"
     """A step started, finished, failed or paused"""
 
@@ -230,6 +272,8 @@ class StepUpdate(BaseModel):
 
 
 class Published(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: Literal["published"] = "published"
     """The run published an artifact other than its reply, its thinking or its
     text"""
@@ -242,11 +286,15 @@ class Published(BaseModel):
 
 
 class Cancelled(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: Literal["cancelled"] = "cancelled"
     """The user stopped the run"""
 
 
 class Replied(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: Literal["replied"] = "replied"
     """The message ending the turn, sent right before how it ended; never sent to
     the browser"""
@@ -256,6 +304,8 @@ class Replied(BaseModel):
 
 
 class Reconnecting(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: Literal["reconnecting"] = "reconnecting"
     """ops-api lost the harness mid-run and is reaching it again"""
 
@@ -267,22 +317,30 @@ class Reconnecting(BaseModel):
 
 
 class Reconnected(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: Literal["reconnected"] = "reconnected"
     """ops-api reached the harness again and follows the run on"""
 
 
 class ThreadSummary(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     summary: str | None
     """What the agent remembers of the thread's earlier messages; None until it
     summarised any"""
 
 
 class SummaryUpdate(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     summary: str = Field(max_length=20000)
     """The summary the user edited"""
 
 
 class Usage(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     provider: str
     """The model's family, such as claude"""
 

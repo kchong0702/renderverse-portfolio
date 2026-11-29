@@ -11,12 +11,14 @@ from document_schema import (
     ChangesetStatus,
     DocumentKind,
 )
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.features.imports import SourceLine
 
 
 class DocumentCreate(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     title: str = Field(min_length=1, max_length=200)
     """Name in the documents list"""
 
@@ -25,16 +27,22 @@ class DocumentCreate(BaseModel):
 
 
 class DocumentUpdate(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     title: str | None = Field(default=None, min_length=1, max_length=200)
     """New name; None leaves it unchanged"""
 
 
 class DocumentEdits(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     edits: list[AnyEdit] = Field(min_length=1)
     """The user's own edits, made in order"""
 
 
 class DocumentMatch(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: UUID
     """The document's id"""
 
@@ -57,6 +65,8 @@ class DocumentSummary(DocumentMatch):
 
 
 class LineRead(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: str
     """Page and line number, such as p1.s41, which the document's values cite"""
 
@@ -76,11 +86,15 @@ class DocumentRead(DocumentSummary):
 
 
 class VersionCreate(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     label: str = Field(default="", max_length=200)
     """Why it is kept, such as Sent to Lumen Pay"""
 
 
 class VersionRead(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: UUID
     """The version's id"""
 
@@ -95,6 +109,8 @@ class VersionRead(BaseModel):
 
 
 class ChangesetRead(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: UUID
     """The stored changeset's id"""
 
@@ -106,11 +122,15 @@ class ChangesetRead(BaseModel):
 
 
 class ChangesetDecision(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: Literal[ChangesetStatus.ACCEPTED, ChangesetStatus.REJECTED]
     """Accepted applies every edit to the document; rejected drops them all"""
 
 
 class DocumentContent(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     title: str
     """The document's title, such as Backend résumé"""
 
@@ -125,11 +145,15 @@ class DocumentContent(BaseModel):
 
 
 class DocumentsAnswer(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     documents: list[DocumentMatch]
     """The user's documents, the best match first"""
 
 
 class ReadDocumentRequest(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     execute_tool: Literal["read_document"]
     """career-consultant asks for the document it works on"""
 
@@ -138,6 +162,8 @@ class ReadDocumentRequest(BaseModel):
 
 
 class ProposeChangesetRequest(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     execute_tool: Literal["propose_changeset"]
     """A paused run asks to store an agent's edits for the user to review"""
 
@@ -149,11 +175,15 @@ class ProposeChangesetRequest(BaseModel):
 
 
 class ChangesetStored(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     changeset_id: UUID
     """The pending changeset now holding the edits"""
 
 
 class ChangesetArtifact(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     document_id: UUID
     """The document the edits are for"""
 
@@ -162,6 +192,8 @@ class ChangesetArtifact(BaseModel):
 
 
 class ChangesetProposed(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: Literal["changeset"] = "changeset"
     """A run proposed edits, stored for the user to review"""
 
@@ -176,6 +208,8 @@ class ChangesetProposed(BaseModel):
 
 
 class TailoredDocument(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     document_id: UUID
     """The job's copy of the master, made the first time it is tailored"""
 

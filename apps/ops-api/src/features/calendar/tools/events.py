@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.clients.google import GoogleClient
@@ -17,6 +17,8 @@ from src.features.settings.repository import SettingsRepository
 
 
 class EventsRequest(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     execute_tool: Literal["events"]
     """A paused run asks for the events on the user's calendar"""
 

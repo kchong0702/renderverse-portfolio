@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import Conflict, InvalidInput, NotFound
@@ -13,6 +13,8 @@ from src.features.profile.schemas import ProfileEdit, ProfileUpdated
 
 
 class ProfileUpdateRequest(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     execute_tool: Literal["profile_update"]
     """A paused run asks to save changes the user approved"""
 

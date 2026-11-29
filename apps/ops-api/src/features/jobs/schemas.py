@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, Field, computed_field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, computed_field
 
 from src.adapters.job_sources import JobPosting, PostingLine
 from src.features.documents import DocumentContent, TailoredDocument
@@ -13,6 +13,8 @@ from src.features.profile import AgentProfile
 
 
 class Requirement(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     text: str = Field(min_length=1)
     """The requirement as the posting states it"""
 
@@ -27,6 +29,8 @@ class Requirement(BaseModel):
 
 
 class FitAnalysis(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     fit: int = Field(ge=0, le=100)
     """Fit score from 0 to 100, as analyse-job computes it"""
 
@@ -45,6 +49,8 @@ class FitAnalysis(BaseModel):
 
 
 class JobCreate(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     external_id: str | None = Field(default=None, min_length=1, max_length=1000)
     """The posting's id at its source; adding it again refreshes the stored job"""
 
@@ -85,6 +91,8 @@ class JobRead(JobCreate):
 
 
 class JobList(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     jobs: list[JobRead]
     """Every job, best fit first"""
 
@@ -93,6 +101,8 @@ class JobList(BaseModel):
 
 
 class JobUpdate(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     status: JobStatus | None = None
     """Save, dismiss or return the job to the agent's picks; None leaves it"""
 
@@ -107,6 +117,8 @@ class JobUpdate(BaseModel):
 
 
 class JobSearch(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     query: str | None = Field(default=None, max_length=200)
     """What to search for in place of the job agent's query"""
 
@@ -118,6 +130,8 @@ class JobSearch(BaseModel):
 
 
 class JobRunCreate(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     run_after: AwareDatetime | None = None
     """The earliest the run may start; None starts it as soon as a worker is free"""
 
@@ -126,6 +140,8 @@ class JobRunCreate(BaseModel):
 
 
 class JobRunQueued(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: UUID
     """The queued run's id"""
 
@@ -134,6 +150,8 @@ class JobRunQueued(BaseModel):
 
 
 class JobRunRead(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: UUID
     """The run's id"""
 
@@ -176,11 +194,15 @@ class AnalyseJobInput(AgentProfile):
 
 
 class AnalyseJobOutput(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     analysis: FitAnalysis
     """How the posting fits; the harness also sends posting_lines and filters, unread"""
 
 
 class JobSearchAnswer(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     jobs: list[JobPosting]
     """The jobs found, newest first, each once and none that breaks the user's
     work mode or country preferences"""
@@ -190,6 +212,8 @@ class JobSearchAnswer(BaseModel):
 
 
 class MatchedJob(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     posting: JobPosting
     """The job as find-jobs' search returned it"""
 
@@ -201,11 +225,15 @@ class MatchedJob(BaseModel):
 
 
 class FindJobsOutput(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     jobs: list[MatchedJob]
     """Jobs that fit the profile and preferences, best first"""
 
 
 class SavedJob(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: UUID
     """The job's id"""
 
@@ -235,6 +263,8 @@ class SavedJob(BaseModel):
 
 
 class SavedJobsAnswer(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     by_status: dict[JobStatus, int]
     """How many jobs of the company asked have each status, every status listed"""
 
@@ -243,6 +273,8 @@ class SavedJobsAnswer(BaseModel):
 
 
 class TargetJob(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     title: str
     """The job title"""
 
@@ -274,6 +306,8 @@ class CopiedForJob(DocumentContent):
 
 
 class CopyForJobRequest(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     execute_tool: Literal["copy_for_job"]
     """career-consultant asks to copy the document it works on for a job"""
 
@@ -293,6 +327,8 @@ class CopyForJobRequest(BaseModel):
 
 
 class TailorRead(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     resume: TailoredDocument
     """The job's résumé, copied from the master résumé"""
 

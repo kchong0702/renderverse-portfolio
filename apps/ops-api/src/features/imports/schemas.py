@@ -6,12 +6,14 @@ from typing import Annotated
 from uuid import UUID
 
 from document_schema import ResumeDocument
-from pydantic import BaseModel, Field, PlainSerializer
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 
 from src.features.imports.enums import ImportSource, ImportStatus, LookTrait
 
 
 class SourceLine(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: str = Field(pattern=r"^p\d+\.s\d+$")
     """Page and line number, such as p1.s41, which the document's values cite"""
 
@@ -35,6 +37,8 @@ class SourceLine(BaseModel):
 
 
 class LookSuggestion(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     template: str = Field(pattern=r"^[a-z0-9-]{1,40}$")
     """The document-renderer template closest to the file's layout"""
 
@@ -46,6 +50,8 @@ class LookSuggestion(BaseModel):
 
 
 class ImportRead(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: UUID
     """The import's id"""
 
@@ -90,6 +96,8 @@ class ImportRead(BaseModel):
 
 
 class ImportResumeInput(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     file: Annotated[
         bytes,
         PlainSerializer(
@@ -100,6 +108,8 @@ class ImportResumeInput(BaseModel):
 
 
 class ImportResumeOutput(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     document: ResumeDocument
     """The draft import-resume made; its pdf and report are not kept"""
 

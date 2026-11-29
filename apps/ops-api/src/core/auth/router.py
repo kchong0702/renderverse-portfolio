@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Cookie, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.adapters.oauth_providers import OAuthFailed, OAuthIdentity, OAuthProvider
 from src.core.auth.dependencies import (
@@ -33,12 +33,21 @@ router = APIRouter(tags=["auth"])
 
 
 class MeRead(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     id: UUID
+    """The user's id"""
+
     email: str
+    """The user's email address"""
+
     role: Role
+    """What the user may use"""
 
 
 class ProviderRead(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     name: str
     """The name in the provider's sign-in URLs"""
 
@@ -47,6 +56,8 @@ class ProviderRead(BaseModel):
 
 
 class SignInMethods(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     required: bool
     """False while auth is disabled: every request is auth.dev_email"""
 
@@ -58,13 +69,21 @@ class SignInMethods(BaseModel):
 
 
 class PasswordSignIn(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     email: str = Field(max_length=320)
+    """The address the user signs in with"""
+
     password: str = Field(max_length=1024)
+    """The user's password"""
+
     timezone: Timezone
     """The IANA time zone of the browser signing in"""
 
 
 class IdentityRead(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
     provider: str
     """The sign-in method: password, or a provider's name"""
 
