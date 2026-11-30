@@ -8,7 +8,6 @@ from uuid import uuid4
 import pytest
 from pydantic import SecretStr
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.core.config import DatabaseSettings
 from src.db.session import create_engine
@@ -42,13 +41,13 @@ async def _upgrade(schema: str) -> tuple[int | None, str]:
 
 
 @pytest.fixture
-async def schema() -> AsyncIterator[tuple[str, AsyncEngine]]:
-    """A schema of its own, dropped after the test, with an engine working in it"""
+async def schema() -> AsyncIterator[str]:
+    """A schema name of its own, dropped after the test"""
     settings = DatabaseSettings(
         url=SecretStr(DATABASE_URL), schema_name=f"migrate_{uuid4().hex[:8]}"
     )
     engine = create_engine(settings)
-    yield settings.schema_name, engine
+    yield settings.schema_name
     async with engine.begin() as connection:
         await connection.execute(
             text(f'DROP SCHEMA IF EXISTS "{settings.schema_name}" CASCADE')
@@ -57,25 +56,6 @@ async def schema() -> AsyncIterator[tuple[str, AsyncEngine]]:
 
 
 async def test_two_upgrades_at_once_on_an_empty_database_both_succeed(schema):
-    name, _ = schema
-
-    results = await asyncio.gather(_upgrade(name), _upgrade(name))
+    results = await asyncio.gather(_upgrade(schema), _upgrade(schema))
 
     assert [code for code, _ in results] == [0, 0], [err for _, err in results]
-
-
-async def test_upgrade_leaves_a_database_newer_than_its_migrations_as_it_is(schema):
-    name, engine = schema
-    assert (await _upgrade(name))[0] == 0
-    async with engine.begin() as connection:
-        await connection.execute(
-            text("UPDATE alembic_version SET version_num = 'f00dfeedbeef'")
-        )
-
-    code, stderr = await _upgrade(name)
-
-    async with engine.connect() as connection:
-        after = await connection.scalar(text("SELECT version_num FROM alembic_version"))
-    assert code == 0, stderr
-    assert "Not upgrading: the database is at f00dfeedbeef" in stderr
-    assert after == "f00dfeedbeef"

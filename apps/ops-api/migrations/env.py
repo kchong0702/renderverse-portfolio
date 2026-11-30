@@ -1,12 +1,10 @@
 import asyncio
-import logging
 from logging.config import fileConfig
 from typing import Literal
 
 from alembic import context
 from alembic.autogenerate.api import AutogenContext
 from alembic.runtime.plugins import Plugin
-from alembic.script import ScriptDirectory
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
@@ -71,13 +69,7 @@ def run_migrations_offline() -> None:
 
 def do_run_migrations(connection: Connection) -> None:
     """Under a lock, create ops-api's schema, then run the migrations, keeping their
-    version there; an upgrade to head leaves a newer database as it is"""
-    connection.execute(
-        text("SELECT pg_advisory_lock(hashtext(:key))"),
-        {"key": f"alembic {settings.schema_name}"},
-    )
-    connection.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{settings.schema_name}"'))
-    connection.commit()
+    version there"""
     context.configure(
         connection=connection,
         target_metadata=target_metadata,
@@ -89,17 +81,10 @@ def do_run_migrations(connection: Connection) -> None:
     )
 
     with context.begin_transaction():
-        known = {
-            revision.revision
-            for revision in ScriptDirectory.from_config(config).walk_revisions()
-        }
-        newer = set(context.get_context().get_current_heads()) - known
-        if newer and context.get_context().opts.get("destination_rev") == "head":
-            logging.getLogger("alembic.env").warning(
-                "Not upgrading: the database is at %s, newer than these migrations",
-                ", ".join(sorted(newer)),
-            )
-            return
+        connection.execute(text("SELECT pg_advisory_xact_lock(10000);"))
+        connection.execute(
+            text(f'CREATE SCHEMA IF NOT EXISTS "{settings.schema_name}"')
+        )
         context.run_migrations()
 
 
