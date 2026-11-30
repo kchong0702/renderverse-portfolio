@@ -42,6 +42,7 @@ jobs:
           tags: |
             type=sha,format=long,prefix=
             type=raw,value=main,enable={{is_default_branch}}
+          labels: service=${{ inputs.image }}
 
       - name: Build and push ${{ inputs.image }}
         uses: docker/build-push-action@v7
