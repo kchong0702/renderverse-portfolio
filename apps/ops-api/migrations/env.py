@@ -68,9 +68,8 @@ def run_migrations_offline() -> None:
 
 
 def do_run_migrations(connection: Connection) -> None:
-    """Create ops-api's schema, then run the migrations, keeping their version there"""
-    connection.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{settings.schema_name}"'))
-    connection.commit()
+    """Under a lock, create ops-api's schema, then run the migrations, keeping their
+    version there"""
     context.configure(
         connection=connection,
         target_metadata=target_metadata,
@@ -82,6 +81,10 @@ def do_run_migrations(connection: Connection) -> None:
     )
 
     with context.begin_transaction():
+        connection.execute(text("SELECT pg_advisory_xact_lock(10000);"))
+        connection.execute(
+            text(f'CREATE SCHEMA IF NOT EXISTS "{settings.schema_name}"')
+        )
         context.run_migrations()
 
 

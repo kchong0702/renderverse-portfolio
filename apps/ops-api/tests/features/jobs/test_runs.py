@@ -144,16 +144,24 @@ async def test_workers_ticking_at_once_queue_one_scheduled_run_per_user_per_day(
         await _delete(factory, users)
 
 
+def _minute_before(now: datetime) -> time:
+    """A minute before now, or midnight in the day's first minute"""
+    return (now - timedelta(minutes=1)).time() if now.time() >= time(0, 1) else time.min
+
+
+def _minute_after(now: datetime) -> time:
+    """A minute after now, or the day's last moment in its last minute"""
+    return (
+        (now + timedelta(minutes=1)).time() if now.time() < time(23, 59) else time.max
+    )
+
+
 async def test_each_user_is_queued_at_their_own_local_run_at(postgres_app):
     factory = postgres_app.state.session_factory
     east = datetime.now(ZoneInfo("Asia/Kuala_Lumpur"))
     west = datetime.now(ZoneInfo("America/New_York"))
-    kuala_lumpur = await _user(
-        factory, "Asia/Kuala_Lumpur", (east - timedelta(minutes=1)).time()
-    )
-    new_york = await _user(
-        factory, "America/New_York", (west + timedelta(minutes=1)).time()
-    )
+    kuala_lumpur = await _user(factory, "Asia/Kuala_Lumpur", _minute_before(east))
+    new_york = await _user(factory, "America/New_York", _minute_after(west))
     try:
         first = await _tick(factory)
         [run] = await _runs(factory, kuala_lumpur)
@@ -161,9 +169,9 @@ async def test_each_user_is_queued_at_their_own_local_run_at(postgres_app):
         assert await _runs(factory, new_york) == []
 
         async with factory() as session, session.begin():
-            (await session.get_one(JobPreferences, new_york)).run_at = (
-                west - timedelta(minutes=1)
-            ).time()
+            (await session.get_one(JobPreferences, new_york)).run_at = _minute_before(
+                west
+            )
         second = await _tick(factory)
 
         [run] = await _runs(factory, new_york)
