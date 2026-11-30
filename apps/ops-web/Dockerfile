@@ -17,7 +17,8 @@ RUN pnpm install --frozen-lockfile --ignore-scripts --filter ops-web... \
 
 FROM nginxinc/nginx-unprivileged:stable-alpine AS ops-web
 
-COPY apps/ops-web/nginx.conf /etc/nginx/conf.d/default.conf
+ENV OPS_API_UPSTREAM=http://ops-api:8000
+COPY apps/ops-web/nginx.conf /etc/nginx/templates/default.conf.template
 
 COPY --from=ops-web-build /app/apps/ops-web/dist /usr/share/nginx/html
 
