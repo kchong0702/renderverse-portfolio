@@ -76,13 +76,6 @@
     "name": "Kelvin Chong",
     "role": "AI Engineer"
   },
-  "projects": {
-    "portfolio3D": {
-      "name": "3D Portfolio",
-      "shortDesc": "A futuristic 3D portfolio built with React and Three.js",
-      "desc": "An immersive 3D portfolio experience built to showcase projects, skills, and creativity."
-    }
-  },
   "skills": {
     "categories": {
       "ai": "AI",

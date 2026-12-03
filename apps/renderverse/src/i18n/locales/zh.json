@@ -76,13 +76,6 @@
     "name": "家俊",
     "role": "AI 工程师"
   },
-  "projects": {
-    "portfolio3D": {
-      "name": "3D 作品集",
-      "shortDesc": "用 React 和 Three.js 构建的未来感 3D 作品集",
-      "desc": "一个沉浸式 3D 作品集体验，用于展示项目、技能和创意。"
-    }
-  },
   "skills": {
     "categories": {
       "ai": "AI",

@@ -3,7 +3,6 @@ import styles from "./Projects.module.css";
 import { useControls } from "leva";
 import Indicator from "@/shared/components/Indicator";
 import { BsProjectorFill } from "react-icons/bs";
-import { useTranslation } from "react-i18next";
 import Navbar from "./Navbar";
 import Project from "./Project";
 import Searchbar from "./Searchbar";
@@ -24,8 +23,6 @@ function Projects({
   handleModalInteraction,
   // state
 }: ProjectsProps) {
-  const { t } = useTranslation();
-
   const { position, rotation } = useControls("Project html", {
     position: {
       value: {
@@ -44,34 +41,18 @@ function Projects({
     },
   });
 
-  const { data: release, isLoading } = useRelease();
-  const projects: ProjectItem[] = isLoading
-    ? []
-    : release
-      ? release.projects.map((project) => ({
-          proj_id: project.id,
-          proj_name: project.title,
-          short_desc: project.summary,
-          proj_desc: project.highlights.join(" "),
-          proj_link: project.link ?? "",
-          github_link: project.code_link ?? null,
-          img_path: project.image && CONFIG.portfolioBucketUrl + project.image,
-          proj_stack: project.tools ?? [],
-          vid_path: project.video && CONFIG.portfolioBucketUrl + project.video,
-        }))
-      : [
-          {
-            proj_id: "portfolio3D",
-            proj_name: t("projects.portfolio3D.name"),
-            short_desc: t("projects.portfolio3D.shortDesc"),
-            proj_desc: t("projects.portfolio3D.desc"),
-            proj_link: "",
-            github_link: null,
-            img_path: "/assets/images/project/renderverse-portfolio.png",
-            proj_stack: ["ReactJS", "R3F", "Blender", "Threejs"],
-            vid_path: "/assets/video/renderverse-portfolio.mp4",
-          },
-        ];
+  const { data: release } = useRelease();
+  const projects: ProjectItem[] = (release?.projects ?? []).map((project) => ({
+    proj_id: project.id,
+    proj_name: project.title,
+    short_desc: project.summary,
+    proj_desc: project.highlights.join(" "),
+    proj_link: project.link ?? "",
+    github_link: project.code_link ?? null,
+    img_path: project.image && CONFIG.portfolioBucketUrl + project.image,
+    proj_stack: project.tools ?? [],
+    vid_path: project.video && CONFIG.portfolioBucketUrl + project.video,
+  }));
   return (
     <>
       <Indicator
