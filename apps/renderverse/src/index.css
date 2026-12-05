@@ -21,9 +21,6 @@
 @font-face {
   font-family: "Minecraftia Regular EN";
   src: url(/fonts/Minecraftia/Minecraftia-Regular.ttf);
-  ascent-override: 212.5%;
-  descent-override: 0%;
-  line-gap-override: 0%;
 }
 
 @font-face {
