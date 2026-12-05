@@ -19,7 +19,7 @@ Every workflow also runs when its own file changes, and the image workflows when
 
 ## The renderverse artifact
 
-`build-renderverse.yml` builds the site with `pnpm exec nx run renderverse:build` and pushes `apps/renderverse/dist` with `oras` to `ghcr.io/<owner>/renderverse-spa`, tagged `<commit sha>` and `main`, with the artifact type `application/vnd.renderverse.spa.v1`. `oras pull` gives back the `dist` folder. Vite bakes its settings into the build, so the workflow reads them from these repository settings:
+`build-renderverse.yml` builds the site with `pnpm exec nx run renderverse:build` and pushes `apps/renderverse/dist` with `oras` to `ghcr.io/<owner>/renderverse-spa`, tagged `<commit sha>` and `main`, with the artifact type `application/vnd.renderverse.spa.v1`. `oras pull` gives back the `dist` folder. Vite bakes its settings into the build, so the workflow reads them from these repository settings. When the site starts it fetches `/config.json`, and any of `ezbotApiUrl`, `isChatbotEnabled`, `portfolioBucketUrl` and `portfolioUserId` set there wins over the baked value. blacksite-homelab copies its `kamal/renderverse/renderverse/config.json` into the site before each Pages deploy, so production's values come from there and these settings are only the fallback:
 
 | Name                        | Kind     |
 | --------------------------- | -------- |
