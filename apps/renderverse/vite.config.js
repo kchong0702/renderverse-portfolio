@@ -28,6 +28,9 @@ export default ({ mode }) => {
     resolve: {
       alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
     },
+    build: {
+      target: "es2022",
+    },
     server: {
       host: true,
       port: Number(env.VITE_PORT) || 5173,
