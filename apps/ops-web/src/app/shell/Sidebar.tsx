@@ -130,7 +130,9 @@ export default function Sidebar() {
             {name ? initials(name) : ""}
           </span>
           <span className="flex w-0 flex-1 flex-col">
-            <span className="text-[13px] font-semibold">{name}</span>
+            <span title={name} className="truncate text-[13px] font-semibold">
+              {name}
+            </span>
             {profile?.headline && (
               <span
                 title={profile.headline}
