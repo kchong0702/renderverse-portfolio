@@ -10,7 +10,6 @@ import { useHotkey } from "@/shared/hooks/useHotkey";
 
 export default function Menu() {
   const { t, i18n } = useTranslation();
-  const isZh = i18n.language.startsWith("zh");
   useCooldown();
 
   const isLocked = useSceneStore((s) => s.isLocked);
@@ -153,15 +152,7 @@ export default function Menu() {
           }}
         >
           <FaGamepad size={30} />
-          <h4
-            style={{
-              margin: 0,
-              marginLeft: "0.5rem",
-              marginTop: isZh ? 0 : "3px",
-            }}
-          >
-            {t("menu.enter")}
-          </h4>
+          <h4 style={{ margin: 0, marginLeft: "0.5rem" }}>{t("menu.enter")}</h4>
         </button>
       </div>
     </div>
