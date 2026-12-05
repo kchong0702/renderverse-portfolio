@@ -6,3 +6,5 @@ allowBuilds:
   es5-ext: false
   esbuild: true
   nx: true
+patchedDependencies:
+  "@react-three/drei@9.105.3": patches/@react-three__drei@9.105.3.patch
