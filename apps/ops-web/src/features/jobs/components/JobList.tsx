@@ -1,10 +1,9 @@
-import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/shared/lib/cn";
 import { relativeDay } from "@/shared/lib/dates";
 import type { Job } from "../api/jobs";
 import { BAND_TONES, type FitTone } from "../lib/fit";
-import PreferenceBreaks from "./PreferenceBreaks";
+import JobMismatches from "./JobMismatches";
 
 const FIT_CHIP: Record<FitTone, string> = {
   ok: "bg-ok-bg text-ok",
@@ -26,7 +25,6 @@ export default function JobList({
   onSelect,
 }: JobListProps) {
   const { t, i18n } = useTranslation();
-  const foundId = useId();
   const list = "m-0 flex list-none flex-col gap-2 p-0";
   const card = (job: Job) => (
     <li key={job.id}>
@@ -51,7 +49,7 @@ export default function JobList({
               })}
             </span>
           )}
-          <PreferenceBreaks job={job} />
+          <JobMismatches job={job} />
         </span>
         <span
           className={cn(
@@ -77,11 +75,13 @@ export default function JobList({
         </ul>
       )}
       {found.length > 0 && (
-        <section aria-labelledby={foundId} className="flex flex-col gap-2">
-          <h3 id={foundId} className="text-ink-3 m-0 text-sm font-semibold">
+        <section className="flex flex-col gap-2">
+          <h3 className="text-ink-3 m-0 text-sm font-semibold">
             {t("jobs.alsoFound")}
           </h3>
-          <ul className={list}>{found.map(card)}</ul>
+          <ul aria-label={t("jobs.alsoFound")} className={list}>
+            {found.map(card)}
+          </ul>
         </section>
       )}
     </div>

@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import Badge from "@/shared/components/Badge";
 import type { Job } from "../api/jobs";
 
-export default function PreferenceBreaks({ job }: { job: Job }) {
+export default function JobMismatches({ job }: { job: Job }) {
   const { t, i18n } = useTranslation();
   const { terms } = job;
   if (!terms || job.breaks.length === 0) return null;
