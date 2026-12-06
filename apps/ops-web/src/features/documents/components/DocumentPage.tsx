@@ -70,7 +70,6 @@ export default function DocumentPage({
 }) {
   const setToolbar = useEditorStore((state) => state.setToolbar);
   const well = useRef<HTMLDivElement>(null);
-  const frame = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const pushed = useRef(new Map<HTMLElement, string>());
   const [available, setAvailable] = useState(0);
@@ -80,12 +79,15 @@ export default function DocumentPage({
   const zoom = Math.min(available / (width * PX_PER_MM), 1);
 
   useLayoutEffect(() => {
-    const content = frame.current!.querySelector<HTMLElement>(".dr-page")!;
+    const container = well.current;
+    const page = sheet.current;
+    const content = page?.querySelector<HTMLElement>(".dr-page");
+    if (!container || !page || !content) return;
     const layOut = () => {
-      setAvailable(well.current!.clientWidth - 88);
+      setAvailable(container.clientWidth - 88);
       onPages(
         layOutSheets(
-          sheet.current!,
+          page,
           {
             height: height * PX_PER_MM,
             margin: design.margins_mm * PX_PER_MM,
@@ -97,7 +99,7 @@ export default function DocumentPage({
     };
     layOut();
     const observer = new ResizeObserver(layOut);
-    observer.observe(well.current!);
+    observer.observe(container);
     observer.observe(content);
     return () => observer.disconnect();
   });
@@ -108,11 +110,10 @@ export default function DocumentPage({
       className="bg-well flex justify-center rounded-[14px] px-11 py-10"
     >
       <div
-        ref={frame}
         className="relative text-[#1C1917]"
         style={{ width: width * PX_PER_MM * zoom }}
-        onMouseUp={() => setToolbar(toolbarAt(frame.current!))}
-        onKeyUp={() => setToolbar(toolbarAt(frame.current!))}
+        onMouseUp={(event) => setToolbar(toolbarAt(event.currentTarget))}
+        onKeyUp={(event) => setToolbar(toolbarAt(event.currentTarget))}
       >
         <style>{pageCss(record.body, template)}</style>
         {Array.from({ length: pages }, (_, index) => (
