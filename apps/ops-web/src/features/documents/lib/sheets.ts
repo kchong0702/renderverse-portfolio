@@ -1,4 +1,4 @@
-function leaves(element: HTMLElement): HTMLElement[] {
+function breakUnits(element: HTMLElement): HTMLElement[] {
   const style = getComputedStyle(element);
   const stacks =
     !element.isContentEditable &&
@@ -13,7 +13,7 @@ function leaves(element: HTMLElement): HTMLElement[] {
       !["absolute", "fixed"].includes(childStyle.position)
     );
   }) as HTMLElement[];
-  return stacks && children.length ? children.flatMap(leaves) : [element];
+  return stacks && children.length ? children.flatMap(breakUnits) : [element];
 }
 
 export function layOutSheets(
@@ -39,7 +39,7 @@ export function layOutSheets(
   const sheetOf = (top: number) => Math.floor(top / pitch);
   const items = [
     ...page.querySelectorAll<HTMLElement>('.dr-region[data-flows="true"]'),
-  ].flatMap(leaves);
+  ].flatMap(breakUnits);
 
   for (let index = 0; index < items.length; index++) {
     const { top, bottom } = span(items[index]);
