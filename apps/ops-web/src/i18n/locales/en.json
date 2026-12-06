@@ -148,8 +148,15 @@
       "saved": "Nothing saved yet. Save an agent pick to keep it here."
     },
     "postings": "Postings",
+    "alsoFound": "Also found",
     "posted": "Posted {{when}}",
     "notScored": "Not scored",
+    "notAMatch": "Not a match",
+    "breaks": {
+      "onsite": "On-site",
+      "remote": "Remote",
+      "country": "{{country}}, not in your countries"
+    },
     "salaryNotStated": "Salary not stated",
     "via": "via {{source}}",
     "addedByHand": "Added by hand",
