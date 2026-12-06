@@ -21,6 +21,7 @@ def create_engine(settings: DatabaseSettings) -> AsyncEngine:
     engine = create_async_engine(
         settings.url.get_secret_value(),
         pool_size=settings.pool_size,
+        max_overflow=0,
         pool_pre_ping=True,
         echo=settings.echo,
     )

@@ -289,7 +289,7 @@ class DatabaseSettings(BaseModel):
     """The schema that holds every table of ops-api, created when missing"""
 
     pool_size: int = Field(default=5, gt=0)
-    """Connection pool size"""
+    """Most connections the engine opens; a session waits for a free one"""
 
     echo: bool = False
     """Log every SQL statement"""
