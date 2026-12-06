@@ -107,6 +107,9 @@
     "agent": {
       "title": "Job agent",
       "daily": "Daily at {{time}}",
+      "needsRoles": "Not running: add your target roles in Settings",
+      "needsKey": "Not running: save your JSearch key in Settings",
+      "needsRolesAndKey": "Not running: add your target roles and JSearch key in Settings",
       "today": "Today: {{found}} found, {{new}} new, {{matched}} matched"
     }
   },
