@@ -310,7 +310,7 @@ class DatabaseSettings(BaseModel):
     """The schema that holds every table of the harness, created when missing"""
 
     pool_size: int = Field(default=5, gt=0)
-    """Connections each pool keeps open"""
+    """Most connections each pool opens; a caller waits for a free one"""
 
 
 class TaskSettings(BaseModel):
