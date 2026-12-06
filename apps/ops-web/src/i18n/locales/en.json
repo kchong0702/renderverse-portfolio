@@ -155,7 +155,7 @@
     "breaks": {
       "onsite": "On-site",
       "remote": "Remote",
-      "country": "{{country}}, not in your countries"
+      "country": "{{country}}, not in your preferred countries"
     },
     "salaryNotStated": "Salary not stated",
     "via": "via {{source}}",
