@@ -819,7 +819,7 @@
     }
   },
   "googleNotice": {
-    "not_configured": "Google is not set up on the server yet. Add the OAuth client to ops-api, then connect your account in Settings.",
+    "not_configured": "Connect your Google account in Settings to see this here.",
     "not_connected": "Connect your Google account to see this here. Ops reads Gmail and Calendar, and never sends an email until you press Send.",
     "connect": "Connect Google",
     "reconnect": "Reconnect Google"
