@@ -31,10 +31,12 @@ export default function ResumePreview({
   const [width, height] = PAGE_MM[design.page_size];
 
   useLayoutEffect(() => {
+    const element = box.current;
+    if (!element) return;
     const observer = new ResizeObserver(() =>
-      setAvailable(box.current!.clientWidth),
+      setAvailable(element.clientWidth),
     );
-    observer.observe(box.current!);
+    observer.observe(element);
     return () => observer.disconnect();
   }, []);
 

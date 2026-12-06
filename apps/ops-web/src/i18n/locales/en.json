@@ -373,7 +373,6 @@
       "skill": "+ Skill",
       "dragBullet": "Drag this bullet",
       "dragBulletTitle": "Drag to move",
-      "pageStarts": "Page {{page}} starts here",
       "format": {
         "label": "Format selected text",
         "bold": "Bold",
