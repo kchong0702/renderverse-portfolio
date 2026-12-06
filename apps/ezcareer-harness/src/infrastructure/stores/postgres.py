@@ -20,10 +20,11 @@ async def _set_pool_search_path(schema_name: str, connection: AsyncConnection) -
 def create_engine(settings: DatabaseSettings) -> AsyncEngine:
     """An async SQLAlchemy engine, for the A2A task store and event stream and the
     task owners, working in the harness's schema; Supabase's session pooler ignores a
-    startup search_path"""
+    startup search_path and closes idle connections, so each is checked before use"""
     engine = create_async_engine(
         settings.url.get_secret_value(),
         pool_size=settings.pool_size,
+        pool_pre_ping=True,
     )
 
     @event.listens_for(engine.sync_engine, "connect", insert=True)
@@ -38,7 +39,7 @@ def create_engine(settings: DatabaseSettings) -> AsyncEngine:
 
 def create_pool(settings: DatabaseSettings) -> AsyncConnectionPool:
     """A closed psycopg pool, for LangGraph's checkpointer, working in the harness's
-    schema; setup_postgres opens it"""
+    schema and checking each connection before use; setup_postgres opens it"""
     return AsyncConnectionPool(
         make_url(settings.url.get_secret_value())
         .set(drivername="postgresql")
@@ -47,6 +48,7 @@ def create_pool(settings: DatabaseSettings) -> AsyncConnectionPool:
         max_size=settings.pool_size,
         open=False,
         configure=partial(_set_pool_search_path, settings.schema_name),
+        check=AsyncConnectionPool.check_connection,
         kwargs={
             "autocommit": True,
             "prepare_threshold": 0,
