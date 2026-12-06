@@ -315,6 +315,7 @@
 .dr-bullets {
   margin: 1mm 0 0;
   padding-left: 4.5mm;
+  list-style-type: disc;
 }
 
 .dr-bullets li {
