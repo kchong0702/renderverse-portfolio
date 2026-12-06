@@ -243,7 +243,9 @@ class JobService:
             raise Conflict("The run has already started")
         await self._repository.delete(row)
 
-    async def keep_found(self, run: JobRun, reply: FindJobsOutput, source: str) -> None:
+    async def save_results(
+        self, run: JobRun, reply: FindJobsOutput, source: str
+    ) -> None:
         """Store ranked jobs as picks and other new postings as found, cut to fit or
         skipped when the URL is too long, and count them on the run"""
         storable = []

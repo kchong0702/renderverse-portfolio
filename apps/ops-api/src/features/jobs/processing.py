@@ -126,7 +126,7 @@ async def process_job_run(
             if done is None:
                 logger.info("job_run_claim_lost", run_id=str(run_id))
                 return
-            await job_service(session, container).keep_found(
+            await job_service(session, container).save_results(
                 done, reply, container.job_source().label
             )
     except ServiceException as error:
