@@ -124,9 +124,9 @@ def compare_rls(
             text(
                 "SELECT c.relname, c.relrowsecurity FROM pg_class c "
                 "JOIN pg_namespace n ON n.oid = c.relnamespace "
-                "WHERE c.relkind = 'r' AND n.nspname = :nspname"
+                "WHERE c.relkind = 'r' AND n.nspname = coalesce(:nspname, current_schema())"
             ),
-            {"nspname": schema or autogen_context.dialect.default_schema_name},
+            {"nspname": schema},
         )
         rls_enabled = {name: enabled for name, enabled in rows}
 
