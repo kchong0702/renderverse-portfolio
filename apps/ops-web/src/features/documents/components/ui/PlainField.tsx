@@ -22,8 +22,9 @@ export default function PlainField({
   const { focusNext } = useEditorStore.getState();
   const removed = useRef(false);
   const remove = () => {
+    if (!item) return;
     removed.current = true;
-    page.edit([{ kind: "delete", path: item! }]);
+    page.edit([{ kind: "delete", path: item }]);
   };
 
   useLayoutEffect(() => {
@@ -58,7 +59,7 @@ export default function PlainField({
           ];
           const previous = fields
             .slice(0, fields.indexOf(event.currentTarget))
-            .filter((field) => !field.dataset.path!.startsWith(`${item}/`))
+            .filter((field) => !field.dataset.path?.startsWith(`${item}/`))
             .at(-1);
           remove();
           if (!previous) return;

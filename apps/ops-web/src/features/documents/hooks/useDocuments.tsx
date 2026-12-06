@@ -109,8 +109,9 @@ export function useSave(id: string) {
           : [];
       },
     );
-    for (const index of superseded.reverse())
-      undo({ id, changesetId: pending!.id, index });
+    if (pending)
+      for (const index of superseded.reverse())
+        undo({ id, changesetId: pending.id, index });
     edit({ id, edits });
   };
 }

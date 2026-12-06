@@ -15,7 +15,11 @@ export interface Page {
 
 export const PageContext = createContext<Page | null>(null);
 
-export const usePage = () => useContext(PageContext)!;
+export const usePage = () => {
+  const page = useContext(PageContext);
+  if (!page) throw new Error("usePage needs a PageContext.Provider");
+  return page;
+};
 
 export const arrange = (page: Page, arrangement: Arrangement) =>
   page.edit([

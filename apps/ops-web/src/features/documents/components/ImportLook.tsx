@@ -184,8 +184,8 @@ export default function ImportLook({
               const id =
                 family.id === look.id
                   ? template
-                  : family.id === suggested?.id
-                    ? suggestion!.template
+                  : suggestion && family.id === suggested?.id
+                    ? suggestion.template
                     : family.id;
               return (
                 <button

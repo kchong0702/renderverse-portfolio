@@ -298,13 +298,12 @@ export default function DesignPanel({
                 value: count,
                 label: t(`documents.design.columnCounts.${count}`),
               }))}
-              onPick={(count) =>
-                change({
-                  template: members.find(
-                    (member) => !!sideColumn(member) === (count === "two"),
-                  )!.id,
-                })
-              }
+              onPick={(count) => {
+                const match = members.find(
+                  (member) => !!sideColumn(member) === (count === "two"),
+                );
+                if (match) change({ template: match.id });
+              }}
             />
           )}
           {sides.length > 1 && sideColumn(template) && (
@@ -315,14 +314,12 @@ export default function DesignPanel({
                 value: side,
                 label: t(`documents.design.sides.${side}`),
               }))}
-              onPick={(side) =>
-                change({
-                  template: sides.find(
-                    (member) =>
-                      (sideColumn(member) === 1) === (side === "left"),
-                  )!.id,
-                })
-              }
+              onPick={(side) => {
+                const match = sides.find(
+                  (member) => (sideColumn(member) === 1) === (side === "left"),
+                );
+                if (match) change({ template: match.id });
+              }}
             />
           )}
           <Segmented

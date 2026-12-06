@@ -24,7 +24,7 @@ export const arrangementOf = (
   }));
 
 export const regionOf = (arrangement: Arrangement, block: string) =>
-  arrangement.find(({ blocks }) => blocks.includes(block))!;
+  arrangement.find(({ blocks }) => blocks.includes(block));
 
 export function relocate(
   arrangement: Arrangement,

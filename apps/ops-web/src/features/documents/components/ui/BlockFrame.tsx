@@ -64,6 +64,7 @@ export default function BlockFrame({
   const label = blockLabel(block, t);
   const design = page.record.body.design;
   const current = regionOf(page.arrangement, block.id);
+  if (!current) return <Tag {...props}>{children}</Tag>;
   const section = isSection(block);
 
   const move = (offset: number) =>
@@ -95,6 +96,7 @@ export default function BlockFrame({
         endDrag();
         if (drag.id === block.id) return;
         const from = regionOf(page.arrangement, drag.id);
+        if (!from) return;
         const after =
           from.region === current.region &&
           from.blocks.indexOf(drag.id) < current.blocks.indexOf(block.id);
