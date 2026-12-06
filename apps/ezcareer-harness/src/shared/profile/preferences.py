@@ -27,6 +27,12 @@ class Preferences(BaseModel):
         extra="forbid", frozen=True, use_attribute_docstrings=True
     )
 
+    target_roles: str = ""
+    """Job titles the user is looking for; empty leaves them to the profile"""
+
+    location: str = ""
+    """City or region the user wants to work in; empty searches whole countries"""
+
     work_modes: list[WorkMode] = Field(default_factory=list)
     """Work modes the user accepts; empty accepts any"""
 

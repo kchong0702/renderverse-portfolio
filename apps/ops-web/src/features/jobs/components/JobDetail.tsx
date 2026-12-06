@@ -12,6 +12,7 @@ import type { Job, Match } from "../api/jobs";
 import { useAnalyseJob, useTailorJob, useUpdateJob } from "../hooks/useJobs";
 import { BAND_TONES, FIT_INK } from "../lib/fit";
 import { analyseJobMutationOptions } from "../queries/jobs";
+import JobMismatches from "./JobMismatches";
 
 const MATCH_CHIP: Record<Match, string> = {
   met: "bg-ok-bg text-ok",
@@ -79,6 +80,7 @@ export default function JobDetail({ job }: { job: Job }) {
               .filter(Boolean)
               .join(" · ")}
           </span>
+          <JobMismatches job={job} />
         </div>
         {analysis && (
           <div className="flex flex-col items-end">

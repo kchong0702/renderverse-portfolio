@@ -80,7 +80,9 @@ def _ending(sent: dict) -> dict:
     [part] = sent["params"]["message"]["parts"]
     if "error" in part["data"]:
         return a2a_task("FAILED", status_parts=[{"text": part["data"]["error"]}])
-    return a2a_task("COMPLETED", artifact_parts=[{"data": {"jobs": []}}])
+    return a2a_task(
+        "COMPLETED", artifact_parts=[{"data": {"jobs": [], "unranked": []}}]
+    )
 
 
 async def _find(app, client, harness, request: dict = SEARCH) -> dict:
@@ -195,18 +197,11 @@ async def test_answers_jsearchs_jobs_newest_first_each_once_as_the_harness_reads
 
 
 @pytest.mark.parametrize(
-    ("preferences", "kept"),
-    [
-        ({"countries": ["US"]}, []),
-        ({"work_modes": ["remote"]}, ["pQ7mN2_newest=="]),
-        (
-            {"work_modes": ["onsite", "hybrid"], "countries": ["GB"]},
-            ["aB3xK9_newer-copy==", "zZ1undated=="],
-        ),
-    ],
+    "preferences",
+    [{"countries": ["US"]}, {"work_modes": ["remote"]}, {"work_modes": ["onsite"]}],
 )
-async def test_leaves_out_jobs_that_break_the_users_work_mode_or_country(
-    app, client, harness, jsearch, preferences, kept
+async def test_keeps_jobs_that_break_the_users_work_mode_or_country(
+    app, client, harness, jsearch, preferences
 ):
     await _connect(client, jsearch)
     await client.patch(f"{PREFIX}/preferences", json=preferences)
@@ -216,7 +211,11 @@ async def test_leaves_out_jobs_that_break_the_users_work_mode_or_country(
 
     await _find(app, client, harness)
 
-    assert [job["id"] for job in _answer(harness)["jobs"]] == kept
+    assert [job["id"] for job in _answer(harness)["jobs"]] == [
+        "pQ7mN2_newest==",
+        "aB3xK9_newer-copy==",
+        "zZ1undated==",
+    ]
 
 
 async def test_the_assistant_answers_a_search_find_jobs_makes_in_its_run(

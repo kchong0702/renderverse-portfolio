@@ -57,8 +57,7 @@ class FoundJobs(BaseModel):
     )
 
     jobs: list[JobPosting]
-    """The jobs found, newest first, each once and none that breaks the user's
-    work mode or country preferences"""
+    """The jobs found, newest first, each once"""
 
     requests_left: int | None
     """Requests the user's key has left this period, if the source said"""

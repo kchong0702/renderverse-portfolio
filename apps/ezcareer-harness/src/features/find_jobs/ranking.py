@@ -11,3 +11,13 @@ def matched_jobs(output: RankedJobs, postings: list[JobPosting]) -> list[Matched
         for job in output.jobs
     ]
     return sorted(matched, key=lambda job: job.fit, reverse=True)
+
+
+def unranked_jobs(output: RankedJobs, postings: list[JobPosting]) -> list[JobPosting]:
+    """The postings the agent didn't rank, each once, in the order found"""
+    ranked = {job.job_id for job in output.jobs}
+    unranked: dict[str, JobPosting] = {}
+    for posting in postings:
+        if job_key(posting.id) not in ranked:
+            unranked.setdefault(job_key(posting.id), posting)
+    return list(unranked.values())

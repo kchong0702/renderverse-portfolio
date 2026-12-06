@@ -20,7 +20,7 @@ from src.features.assistant.schemas import StartedTurn
 from src.features.assistant.service import AssistantService
 from src.features.documents import DocumentService, TailoredDocument
 from src.features.documents.models import Document
-from src.features.jobs.enums import JobStatus, Match, RunStatus, RunTrigger
+from src.features.jobs.enums import JobStatus, Match, Preference, RunStatus, RunTrigger
 from src.features.jobs.models import Job, JobRun
 from src.features.jobs.repository import JobRepository
 from src.features.jobs.schemas import (
@@ -34,10 +34,11 @@ from src.features.jobs.schemas import (
     JobRunCreate,
     JobRunRead,
     JobSearch,
+    JobTerms,
     JobUpdate,
     TailorRead,
 )
-from src.features.preferences import PreferencesService
+from src.features.preferences import PreferencesRead, PreferencesService, WorkMode
 from src.features.profile import ProfileService
 from src.features.settings import SettingsService
 
@@ -67,6 +68,34 @@ def _tailor_request(job: JobRead, document: str) -> str:
     return "\n".join(lines)
 
 
+def _breaks(terms: JobTerms | None, preferences: PreferencesRead) -> list[Preference]:
+    """The preferences the job's terms break; a term its source didn't give breaks
+    none, and an empty preference accepts any"""
+    if terms is None:
+        return []
+    modes = {WorkMode.REMOTE} if terms.remote else {WorkMode.ONSITE, WorkMode.HYBRID}
+    breaks = []
+    if (
+        terms.remote is not None
+        and preferences.work_modes
+        and not modes & set(preferences.work_modes)
+    ):
+        breaks.append(Preference.WORK_MODE)
+    if (
+        terms.country is not None
+        and preferences.countries
+        and terms.country not in preferences.countries
+    ):
+        breaks.append(Preference.COUNTRY)
+    return breaks
+
+
+def _job_read(row: Job, preferences: PreferencesRead) -> JobRead:
+    """The job as the API returns it, with the preferences it breaks"""
+    job = JobRead.model_validate(row, from_attributes=True)
+    return job.model_copy(update={"breaks": _breaks(job.terms, preferences)})
+
+
 class JobService:
     def __init__(
         self,
@@ -88,13 +117,21 @@ class JobService:
         self._assistant = assistant
         self._runner = runner
 
+    async def _read(self, row: Job) -> JobRead:
+        """The job with the user's current preferences it breaks"""
+        return _job_read(row, await self._preferences.get(row.user_id))
+
     async def jobs(self, user_id: UUID) -> JobList:
-        """Every job, best fit first, unanalysed ones last and newest first, with how
-        many picks are new"""
-        jobs = [
-            JobRead.model_validate(job, from_attributes=True)
-            for job in await self._repository.list_jobs(user_id)
-        ]
+        """Every job: picks that break no preference, picks that break one, then jobs
+        only found, with how many picks are new"""
+        preferences = await self._preferences.get(user_id)
+        jobs = sorted(
+            (
+                _job_read(row, preferences)
+                for row in await self._repository.list_jobs(user_id)
+            ),
+            key=lambda job: (job.status is JobStatus.FOUND, bool(job.breaks)),
+        )
         return JobList(
             jobs=jobs,
             new_count=sum(
@@ -107,22 +144,27 @@ class JobService:
         row = await self._repository.get_owned(Job, user_id, job_id)
         if row is None:
             raise NotFound("No such job")
-        return JobRead.model_validate(row, from_attributes=True)
+        return await self._read(row)
 
-    async def add(self, user_id: UUID, job: JobCreate) -> tuple[JobRead, bool]:
+    async def add(
+        self, user_id: UUID, job: JobCreate, status: JobStatus = JobStatus.PICKED
+    ) -> tuple[JobRead, bool]:
         """Store a posting, and whether it is new; one already stored under its
-        external_id is refreshed in place and keeps its status"""
+        external_id is refreshed in place and keeps its status unless it was only found"""
         stored = (
             await self._repository.get_job_at_source(user_id, job.external_id)
             if job.external_id
             else None
         )
-        row = stored or Job(user_id=user_id)
-        for field, value in job.model_dump(exclude={"analysis"}).items():
+        row = stored or Job(user_id=user_id, status=status)
+        for field, value in job.model_dump(exclude={"analysis", "terms"}).items():
             setattr(row, field, value)
         row.analysis = job.analysis
+        row.terms = job.terms
+        if row.status is JobStatus.FOUND:
+            row.status = status
         await self._repository.create(row)
-        return JobRead.model_validate(row, from_attributes=True), stored is None
+        return await self._read(row), stored is None
 
     async def update(self, user_id: UUID, job_id: UUID, patch: JobUpdate) -> JobRead:
         """Save, dismiss or return a job to the picks, rename one added by hand, or
@@ -142,7 +184,7 @@ class JobService:
             row.company = patch.company
         if patch.seen and row.seen_at is None:
             row.seen_at = utcnow()
-        return JobRead.model_validate(row, from_attributes=True)
+        return await self._read(row)
 
     async def delete(self, user_id: UUID, job_id: UUID) -> None:
         """Remove one of the user's jobs; NotFound when it is not theirs"""
@@ -159,7 +201,7 @@ class JobService:
         if row is None:
             raise NotFound("No such job")
         row.analysis = analysis
-        return JobRead.model_validate(row, from_attributes=True)
+        return await self._read(row)
 
     async def latest_run(self, user_id: UUID) -> JobRunRead:
         """The user's most recently queued run with its status; NotFound before the
@@ -201,41 +243,60 @@ class JobService:
             raise Conflict("The run has already started")
         await self._repository.delete(row)
 
-    async def keep_found(self, run: JobRun, reply: FindJobsOutput, source: str) -> None:
-        """Store each job find-jobs found on the source as a pick, cut to fit or skipped
-        when its URL is too long, and count them on the run against min_score"""
-        kept = []
-        for job in reply.jobs:
-            if len(job.posting.apply_url) > 2000:
+    async def save_results(
+        self, run: JobRun, reply: FindJobsOutput, source: str
+    ) -> None:
+        """Store ranked jobs as picks and other new postings as found, cut to fit or
+        skipped when the URL is too long, and count them on the run"""
+        storable = []
+        for posting, job in [
+            *((job.posting, job) for job in reply.jobs),
+            *((posting, None) for posting in reply.unranked),
+        ]:
+            if len(posting.apply_url) > 2000:
                 logger.warning(
-                    "job_url_too_long", run_id=str(run.id), posting_id=job.posting.id
+                    "job_url_too_long", run_id=str(run.id), posting_id=posting.id
                 )
             else:
-                kept.append(job)
-        added = [
-            await self.add(
-                run.user_id,
-                JobCreate(
-                    external_id=job.posting.id,
-                    source=source,
-                    title=job.posting.title[:200],
-                    company=job.posting.company[:200],
-                    location=(
-                        f"{job.posting.location}, remote"
-                        if job.posting.remote
-                        else job.posting.location
-                    )[:200],
-                    url=job.posting.apply_url,
-                    posted_at=job.posting.posted_at,
-                    analysis=FitAnalysis(fit=job.fit, requirements=job.requirements),
-                ),
+                storable.append((posting, job))
+        added = []
+        for posting, job in storable:
+            if job is None and await self._repository.get_job_at_source(
+                run.user_id, posting.id
+            ):
+                continue
+            added.append(
+                await self.add(
+                    run.user_id,
+                    JobCreate(
+                        external_id=posting.id,
+                        source=source,
+                        title=posting.title[:200],
+                        company=posting.company[:200],
+                        location=(
+                            f"{posting.location}, remote"
+                            if posting.remote
+                            else posting.location
+                        )[:200],
+                        url=posting.apply_url,
+                        posted_at=posting.posted_at,
+                        analysis=None
+                        if job is None
+                        else FitAnalysis(fit=job.fit, requirements=job.requirements),
+                        terms=JobTerms(remote=posting.remote, country=posting.country),
+                    ),
+                    JobStatus.FOUND if job is None else JobStatus.PICKED,
+                )
             )
-            for job in kept
-        ]
         min_score = (await self._preferences.get(run.user_id)).min_score
-        run.found = len(added)
+        run.found = len(storable)
         run.new = sum(created for _, created in added)
-        run.matched = sum(job.fit >= min_score for job in kept)
+        run.matched = sum(
+            job.analysis is not None
+            and job.analysis.fit >= min_score
+            and not job.breaks
+            for job, _ in added
+        )
 
     async def analyse_posting(self, user_id: UUID, job_id: UUID) -> JobRead:
         """Run analyse-job on the job's posting and the profile, and store the

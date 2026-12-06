@@ -8,7 +8,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 ApplicationStage = Literal[
     "draft", "applied", "replied", "interview", "offer", "closed"
 ]
-JobStatus = Literal["picked", "saved", "dismissed"]
+JobStatus = Literal["picked", "found", "saved", "dismissed"]
 
 
 class DocumentSummary(BaseModel):
@@ -264,7 +264,7 @@ class SavedJob(BaseModel):
     """When it was posted, if known"""
 
     status: JobStatus
-    """Picked by the job agent, saved by the user, or dismissed"""
+    """Picked or only found by the job agent, saved by the user, or dismissed"""
 
     fit: int | None
     """How well it fits the profile, out of 100; None until it is analysed"""

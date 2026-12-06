@@ -257,6 +257,8 @@ class ProfileService:
             profile_facts=[_entry_fact(e) for e in entries if not e.archived]
             + [_skill_fact(s) for s in skills if not s.archived],
             preferences=Preferences(
+                target_roles=preferences.target_roles,
+                location=preferences.location,
                 work_modes=preferences.work_modes,
                 countries=preferences.countries,
                 authorised_countries=preferences.visa_free_countries,

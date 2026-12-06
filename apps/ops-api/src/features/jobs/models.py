@@ -10,7 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from src.db.base import Base, EnumString, PydanticJson, utcnow
 from src.db.mixins import AuditMixin, IdMixin, UserScopedMixin
 from src.features.jobs.enums import JobStatus, RunStatus, RunTrigger
-from src.features.jobs.schemas import FitAnalysis, JobSearch
+from src.features.jobs.schemas import FitAnalysis, JobSearch, JobTerms
 
 
 class Job(IdMixin, UserScopedMixin, AuditMixin, Base):
@@ -47,12 +47,17 @@ class Job(IdMixin, UserScopedMixin, AuditMixin, Base):
         EnumString(JobStatus),
         default=JobStatus.PICKED,
     )
-    """Picked by the agent, saved or dismissed"""
+    """Picked or only found by the agent, saved or dismissed"""
 
     analysis: Mapped[FitAnalysis | None] = mapped_column(
         PydanticJson(TypeAdapter(FitAnalysis)), default=None
     )
     """How the posting fits the profile; None until analysed"""
+
+    terms: Mapped[JobTerms | None] = mapped_column(
+        PydanticJson(TypeAdapter(JobTerms)), default=None
+    )
+    """Whether the job is remote and where, as its source gave them; None when not kept"""
 
     seen_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), default=None
@@ -124,13 +129,13 @@ class JobRun(IdMixin, UserScopedMixin, AuditMixin, Base):
     """Why the last attempt failed; empty otherwise"""
 
     found: Mapped[int] = mapped_column(default=0)
-    """How many jobs find-jobs returned"""
+    """How many jobs find-jobs returned, ranked or not"""
 
     new: Mapped[int] = mapped_column(default=0)
     """How many of them were not stored before"""
 
     matched: Mapped[int] = mapped_column(default=0)
-    """How many of them fit at or above the user's min_score"""
+    """How many ranked jobs fit at or above the user's min_score and break no preference"""
 
     finished_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), default=None

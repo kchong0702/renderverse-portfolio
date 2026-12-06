@@ -7,11 +7,22 @@ class JobStatus(StrEnum):
     PICKED = "picked"
     """Found by the job agent and not acted on yet"""
 
+    FOUND = "found"
+    """Found by the job agent but not picked"""
+
     SAVED = "saved"
     """Kept by the user to apply to"""
 
     DISMISSED = "dismissed"
     """Hidden by the user"""
+
+
+class Preference(StrEnum):
+    WORK_MODE = "work_mode"
+    """The work modes the user accepts"""
+
+    COUNTRY = "country"
+    """The countries the user wants to work in"""
 
 
 class Importance(StrEnum):
@@ -58,4 +69,4 @@ class Match(StrEnum):
     """The profile does not show it"""
 
 
-__all__ = ["Importance", "JobStatus", "Match", "RunStatus", "RunTrigger"]
+__all__ = ["Importance", "JobStatus", "Match", "Preference", "RunStatus", "RunTrigger"]

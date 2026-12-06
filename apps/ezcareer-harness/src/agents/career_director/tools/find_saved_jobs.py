@@ -14,7 +14,8 @@ def find_saved_jobs(
 ) -> tuple[str, StepDetail]:
     """Finds the jobs on the user's Jobs page, those the job agent picked and those
     they saved, by part of a company's name, a status or both, with how many have
-    each status; pass status dismissed for the jobs they hid"""
+    each status; pass status found for jobs the job agent found but didn't pick, or
+    dismissed for the jobs they hid"""
     try:
         found = FoundSavedJobs.model_validate(
             interrupt(

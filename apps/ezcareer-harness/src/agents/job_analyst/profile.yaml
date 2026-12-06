@@ -6,8 +6,8 @@ tool_description_overrides:
     and cite a fact as `fact:<id>`.
   search_jobs: >-
     Searches recent job postings. Results come newest first, a job listed on
-    several sites appears once, and jobs that break the user's remote or
-    country preferences are already left out. Each job has its id, title,
+    several sites appears once, and jobs outside the user's remote or country
+    preferences are kept. Each job has its id, title,
     company, location, country, remote flag, posting date, apply link and
     description as numbered lines. Put job titles and skills in `query`, and
     pass the city, country and remote preferences as arguments, not as query

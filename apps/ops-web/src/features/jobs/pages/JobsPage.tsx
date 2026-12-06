@@ -36,8 +36,8 @@ export default function JobsPage() {
   const location = search.location ?? preferences?.location ?? "";
   const start = () =>
     find.mutate({
-      query: query.trim() || null,
-      location: location.trim() || null,
+      query: search.query?.trim() || null,
+      location: search.location?.trim() || null,
       posted_within: search.posted_within,
     });
   const finding = find.isPending || isActive(run);
@@ -45,8 +45,13 @@ export default function JobsPage() {
   const tab: JobsTab =
     TABS.find((name) => name === params.get("tab")) ?? "picked";
   const shown = jobs.data?.jobs.filter((job) => job.status === tab) ?? [];
+  const found =
+    tab === "picked"
+      ? (jobs.data?.jobs.filter((job) => job.status === "found") ?? [])
+      : [];
+  const listed = [...shown, ...found];
   const selected =
-    shown.find((job) => job.id === params.get("posting")) ?? shown[0];
+    listed.find((job) => job.id === params.get("posting")) ?? listed[0];
 
   return (
     <>
@@ -170,6 +175,7 @@ export default function JobsPage() {
           <div className="flex flex-wrap items-start gap-4">
             <JobList
               jobs={shown}
+              found={found}
               selectedId={selected.id}
               onSelect={(id) => setParams({ tab, posting: id })}
             />

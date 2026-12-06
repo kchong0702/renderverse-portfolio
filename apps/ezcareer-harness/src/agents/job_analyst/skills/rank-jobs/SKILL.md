@@ -5,7 +5,7 @@ description: Map each job's requirements to the user's profile facts and rank th
 
 # Rank jobs
 
-1. Rank up to 10 of the jobs `search_jobs` returned: those whose titles best match the roles the user has held or wants. Don't leave a job out over work mode or country: `search_jobs` already left out jobs outside the user's countries and work modes, and a job that isn't remote may be hybrid.
+1. Rank up to 10 of the jobs `search_jobs` returned: those whose titles best match the roles the user has held or wants. Take the jobs that fit the user's work modes and countries first, then fill up to 10 with the closest ones that don't. A job that isn't remote may be hybrid, and a job with no country fits any.
 2. For each job, map its description the same way a single posting is analysed. Each requirement has:
    - `text` copied word for word from the description, one requirement per span.
    - `line_ids` with the numbers of the description lines it comes from.

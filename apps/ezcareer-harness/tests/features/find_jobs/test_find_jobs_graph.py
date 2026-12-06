@@ -86,6 +86,7 @@ async def test_unknown_jobs_go_back_and_the_ranking_comes_out_by_fit():
     assert result["jobs"][0].posting.apply_url == (
         "https://careers.acme.example/jobs/42"
     )
+    assert [posting.id for posting in result["unranked"]] == ["zZ1undated=="]
     assert "search_jobs" not in model.offered_tools[0]
     assert "search_jobs" in model.offered_tools[1]
     feedback = [m.text for m in model.requests[-1] if isinstance(m, HumanMessage)]
@@ -133,8 +134,30 @@ async def test_a_run_without_a_search_finds_nothing():
         INPUT,
     )
 
-    assert (asked, result) == ([], {"jobs": []})
+    assert (asked, result) == ([], {"jobs": [], "unranked": []})
     assert "My search" not in model.requests[0][1].text
+
+
+async def test_every_posting_the_agent_did_not_rank_comes_out_once():
+    model = ScriptedChatModel(
+        replies=[
+            _call("read_file", file_path="/search-jobs/SKILL.md"),
+            _call("search_jobs", query="backend engineer python", country="MY"),
+            _call("search_jobs", query="backend engineer python", country="SG"),
+            _ranked(BACKEND),
+        ]
+    )
+
+    _, result = await _run(
+        build_graph(Container().job_analyst.agent(model=model), InMemorySaver()),
+        INPUT,
+    )
+
+    assert [job.posting.id for job in result["jobs"]] == ["aB3xK9_newer-copy=="]
+    assert [posting.id for posting in result["unranked"]] == [
+        "pQ7mN2_newest==",
+        "zZ1undated==",
+    ]
 
 
 async def test_a_failed_search_reaches_the_agent_and_the_jobs_found_before_stay():

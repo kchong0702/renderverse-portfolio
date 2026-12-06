@@ -1,7 +1,8 @@
 import { ApiError, http } from "@/shared/api/http";
 import { config } from "@/shared/config";
 
-export type JobStatus = "picked" | "saved" | "dismissed";
+export type JobStatus = "picked" | "found" | "saved" | "dismissed";
+export type Preference = "work_mode" | "country";
 export type Importance = "required" | "nice_to_have";
 export type Match = "met" | "partly" | "not_met";
 export type FitBand = "excellent" | "good" | "possible" | "poor";
@@ -19,6 +20,11 @@ export interface FitAnalysis {
   requirements: Requirement[];
 }
 
+export interface JobTerms {
+  remote: boolean | null;
+  country: string | null;
+}
+
 export interface Job {
   id: string;
   external_id: string | null;
@@ -31,7 +37,9 @@ export interface Job {
   posted_at: string | null;
   status: JobStatus;
   analysis: FitAnalysis | null;
+  terms: JobTerms | null;
   seen_at: string | null;
+  breaks: Preference[];
 }
 
 export interface JobList {

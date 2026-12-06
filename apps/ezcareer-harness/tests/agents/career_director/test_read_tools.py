@@ -106,13 +106,16 @@ async def test_find_saved_jobs_asks_for_the_company_and_gives_the_total():
     asked, report = await _run(
         model,
         "Did I save the Kopi job?",
-        {"by_status": {"picked": 0, "saved": 1, "dismissed": 2}, "jobs": [SAVED]},
+        {
+            "by_status": {"picked": 0, "found": 4, "saved": 1, "dismissed": 2},
+            "jobs": [SAVED],
+        },
     )
 
     assert asked == {"execute_tool": "saved_jobs", "company": "kopi", "status": None}
     assert json.loads(report.text) == {
-        "total": 3,
-        "by_status": {"picked": 0, "saved": 1, "dismissed": 2},
+        "total": 7,
+        "by_status": {"picked": 0, "found": 4, "saved": 1, "dismissed": 2},
         "jobs": [SAVED],
     }
     assert report.artifact == {"step_detail": "1 job"}
