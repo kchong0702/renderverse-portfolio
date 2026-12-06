@@ -69,9 +69,27 @@ async def _job_source_key(client) -> None:
     )
 
 
-def _found(*jobs: dict) -> dict:
-    """find-jobs' reply with these jobs"""
-    return a2a_task("COMPLETED", artifact_parts=[{"data": {"jobs": list(jobs)}}])
+def _found(*jobs: dict, unranked: tuple[dict, ...] = ()) -> dict:
+    """find-jobs' reply ranking these jobs and finding the unranked postings"""
+    return a2a_task(
+        "COMPLETED",
+        artifact_parts=[{"data": {"jobs": list(jobs), "unranked": list(unranked)}}],
+    )
+
+
+def _posting(posting_id: str, country: str | None, remote: bool) -> dict:
+    """MATCHED's posting under another id, country and work mode"""
+    return {
+        **MATCHED["posting"],
+        "id": posting_id,
+        "country": country,
+        "remote": remote,
+    }
+
+
+def _ranked(posting: dict, fit: int) -> dict:
+    """MATCHED, ranked on the posting with the fit"""
+    return {**MATCHED, "posting": posting, "fit": fit}
 
 
 async def _find(client, search: dict | None = None) -> dict:
@@ -121,6 +139,7 @@ async def test_a_queued_find_run_stores_each_job_found_as_a_pick(app, client, ha
     assert job["url"] == "https://jobs.example.com/1"
     assert job["status"] == "picked"
     assert job["analysis"] == {"fit": 67, "band": "possible", "requirements": READ_BACK}
+    assert (job["terms"], job["breaks"]) == ({"remote": True, "country": "MY"}, [])
     [request] = harness.received
     assert request.url.path == "/ezcareer/a2a/find-jobs"
     message = a2a_sent(harness)[0]["params"]["message"]
@@ -464,3 +483,109 @@ async def test_an_unreadable_analysis_gives_a_clear_error(client, harness):
 
     assert response.status_code == 503
     assert (await client.get(JOBS)).json()["jobs"] == [job]
+
+
+async def test_every_posting_not_ranked_is_kept_as_found_after_the_picks(
+    app, client, harness
+):
+    unranked = _posting("jsearch-2", "SG", False)
+    harness.outcomes = [_found(MATCHED, unranked=(unranked,))]
+
+    await _find(client)
+    await work(app)
+
+    done = await _latest(client)
+    assert {k: done[k] for k in ("found", "new", "matched")} == {
+        "found": 2,
+        "new": 2,
+        "matched": 0,
+    }
+    pick, found = (await client.get(JOBS)).json()["jobs"]
+    assert (pick["external_id"], pick["status"]) == ("jsearch-1", "picked")
+    assert (found["external_id"], found["status"], found["analysis"]) == (
+        "jsearch-2",
+        "found",
+        None,
+    )
+    assert found["terms"] == {"remote": False, "country": "SG"}
+    assert (await client.get(JOBS)).json()["new_count"] == 1
+
+
+async def test_a_found_job_ranked_later_is_picked_and_others_keep_their_status(
+    app, client, harness
+):
+    first, second, third = (
+        _posting(f"jsearch-{n}", "MY", True) for n in ("1", "2", "3")
+    )
+    harness.outcomes = [
+        _found(_ranked(first, 80), _ranked(third, 75), unranked=(second,)),
+        _found(_ranked(second, 90), unranked=(first, third)),
+    ]
+    await _find(client)
+    await work(app)
+    saved = next(
+        job
+        for job in (await client.get(JOBS)).json()["jobs"]
+        if job["external_id"] == "jsearch-3"
+    )
+    await client.patch(f"{JOBS}/{saved['id']}", json={"status": "saved"})
+
+    await _find(client)
+    await work(app)
+
+    jobs = {
+        job["external_id"]: (job["status"], job["analysis"] and job["analysis"]["fit"])
+        for job in (await client.get(JOBS)).json()["jobs"]
+    }
+    assert jobs == {
+        "jsearch-1": ("picked", 80),
+        "jsearch-2": ("picked", 90),
+        "jsearch-3": ("saved", 75),
+    }
+    assert (await _latest(client))["new"] == 0
+
+
+async def test_picks_that_break_a_preference_are_flagged_and_listed_after_the_rest(
+    app, client, harness
+):
+    await client.patch(
+        f"{PREFIX}/preferences",
+        json={"work_modes": ["remote"], "countries": ["SG", "US"], "min_score": 0},
+    )
+    harness.outcomes = [
+        _found(
+            _ranked(_posting("kl-remote", "MY", True), 95),
+            _ranked(_posting("sg-onsite", "SG", False), 90),
+            _ranked(_posting("us-remote", "US", True), 50),
+            _ranked(_posting("anywhere", None, True), 40),
+            unranked=(_posting("kl-onsite", "MY", False),),
+        )
+    ]
+    manual = (await client.post(JOBS, json={"title": "Engineer"})).json()
+
+    await _find(client)
+    await work(app)
+
+    listed = [
+        (job["external_id"], job["breaks"])
+        for job in (await client.get(JOBS)).json()["jobs"]
+    ]
+    assert listed == [
+        ("us-remote", []),
+        ("anywhere", []),
+        (None, []),
+        ("kl-remote", ["country"]),
+        ("sg-onsite", ["work_mode"]),
+        ("kl-onsite", ["work_mode", "country"]),
+    ]
+    assert manual["breaks"] == []
+    assert (await _latest(client))["matched"] == 2
+    await client.patch(f"{PREFIX}/preferences", json={"countries": []})
+    assert [job["breaks"] for job in (await client.get(JOBS)).json()["jobs"]] == [
+        [],
+        [],
+        [],
+        [],
+        ["work_mode"],
+        ["work_mode"],
+    ]

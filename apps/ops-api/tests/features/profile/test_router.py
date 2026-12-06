@@ -206,6 +206,8 @@ async def test_agent_profile_has_the_harness_shape(client):
             },
         ],
         "preferences": {
+            "target_roles": "",
+            "location": "",
             "work_modes": ["remote"],
             "countries": ["MY"],
             "authorised_countries": ["SG"],

@@ -69,7 +69,9 @@ async def test_the_worker_takes_turns_between_imports_and_job_runs(
     )
     await client.post(f"{PREFIX}/jobs/find")
     await client.post(f"{PREFIX}/jobs/runs", json={})
-    found = a2a_task("COMPLETED", artifact_parts=[{"data": {"jobs": []}}])
+    found = a2a_task(
+        "COMPLETED", artifact_parts=[{"data": {"jobs": [], "unranked": []}}]
+    )
     harness.outcomes = [_imported(), found, _imported(), found]
     stop = asyncio.Event()
 

@@ -34,7 +34,7 @@ async def test_the_jobs_page_jobs_are_listed_and_every_status_counted(client, ha
 
     answer = await _answer(client, harness, {"execute_tool": "saved_jobs"})
 
-    assert answer["by_status"] == {"picked": 1, "saved": 1, "dismissed": 1}
+    assert answer["by_status"] == {"picked": 1, "found": 0, "saved": 1, "dismissed": 1}
     assert sorted(job["company"] for job in answer["jobs"]) == [
         "Harbor Health",
         "Kopi Cloud",
@@ -64,5 +64,5 @@ async def test_a_company_narrows_the_counts_and_a_status_only_the_list(client, h
         {"execute_tool": "saved_jobs", "company": "harbor", "status": "dismissed"},
     )
 
-    assert answer["by_status"] == {"picked": 0, "saved": 1, "dismissed": 1}
+    assert answer["by_status"] == {"picked": 0, "found": 0, "saved": 1, "dismissed": 1}
     assert [job["company"] for job in answer["jobs"]] == ["Harbor Health"]

@@ -56,8 +56,8 @@ JobServiceDep = Annotated[JobService, Depends(get_job_service)]
 
 @router.get("")
 async def list_jobs(user: CurrentUserDep, service: JobServiceDep) -> JobList:
-    """Every picked, saved and dismissed job, best fit first, and how many picks
-    are new"""
+    """Every picked, found, saved and dismissed job, picks that break no preference
+    first, and how many picks are new"""
     return await service.jobs(user.id)
 
 

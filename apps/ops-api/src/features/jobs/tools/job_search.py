@@ -11,7 +11,6 @@ from src.core.exceptions import Conflict, ServiceException
 from src.core.runners import ToolError
 from src.features.connections import ConnectionService, api_key_connections
 from src.features.jobs.schemas import JobSearchAnswer
-from src.features.preferences import PreferencesRead, PreferencesService, WorkMode
 
 
 class JobSearchRequest(JobQuery):
@@ -19,21 +18,8 @@ class JobSearchRequest(JobQuery):
     """A paused run asks ops-api to search for jobs on the user's key"""
 
 
-def _fits(posting: JobPosting, preferences: PreferencesRead) -> bool:
-    """Whether the posting is in a work mode and country the user accepts"""
-    modes = {WorkMode.REMOTE} if posting.remote else {WorkMode.ONSITE, WorkMode.HYBRID}
-    return (
-        not preferences.work_modes or bool(modes & set(preferences.work_modes))
-    ) and (
-        posting.country is None
-        or not preferences.countries
-        or posting.country in preferences.countries
-    )
-
-
-def _kept(postings: list[JobPosting], preferences: PreferencesRead) -> list[JobPosting]:
-    """The postings newest first, each job once and none that breaks the user's
-    work mode or country preferences"""
+def _kept(postings: list[JobPosting]) -> list[JobPosting]:
+    """The postings newest first, each job once"""
     unique: dict[tuple[str, str, str], JobPosting] = {}
     for posting in sorted(
         postings,
@@ -44,7 +30,7 @@ def _kept(postings: list[JobPosting], preferences: PreferencesRead) -> list[JobP
             (posting.title.casefold(), posting.company.casefold(), posting.location),
             posting,
         )
-    return [posting for posting in unique.values() if _fits(posting, preferences)]
+    return list(unique.values())
 
 
 def _connections(session: AsyncSession, source: JobSource) -> ConnectionService:
@@ -70,8 +56,8 @@ async def job_search(
     user_id: UUID,
     request: JobSearchRequest,
 ) -> JobSearchAnswer | ToolError:
-    """The source's postings that fit the user's preferences for a paused run's
-    search, on their own key, keeping the quota; no session is open while it searches"""
+    """The source's postings for a paused run's search, on the user's own key,
+    keeping the quota; no session is open while it searches"""
     try:
         async with factory() as session:
             api_key = await source_key(session, source, user_id)
@@ -82,10 +68,7 @@ async def job_search(
         await _connections(session, source).record_quota(
             user_id, found.remaining, found.limit
         )
-        preferences = await PreferencesService(session).get(user_id)
-    return JobSearchAnswer(
-        jobs=_kept(found.jobs, preferences), requests_left=found.remaining
-    )
+    return JobSearchAnswer(jobs=_kept(found.jobs), requests_left=found.remaining)
 
 
 __all__ = ["JobSearchRequest", "job_search", "source_key"]

@@ -8,7 +8,15 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, computed_field
 
 from src.adapters.job_sources import JobPosting, PostingLine
 from src.features.documents import DocumentContent, TailoredDocument
-from src.features.jobs.enums import Importance, JobStatus, Match, RunStatus, RunTrigger
+from src.features.jobs.enums import (
+    Importance,
+    JobStatus,
+    Match,
+    Preference,
+    RunStatus,
+    RunTrigger,
+)
+from src.features.preferences import CountryCode
 from src.features.profile import AgentProfile
 
 
@@ -48,6 +56,16 @@ class FitAnalysis(BaseModel):
         return "possible" if self.fit >= 50 else "poor"
 
 
+class JobTerms(BaseModel):
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    remote: bool | None
+    """Whether the job is remote; None when the source didn't say"""
+
+    country: CountryCode | None
+    """The country the job is in; None when the source didn't say"""
+
+
 class JobCreate(BaseModel):
     model_config = ConfigDict(use_attribute_docstrings=True)
 
@@ -78,23 +96,30 @@ class JobCreate(BaseModel):
     analysis: FitAnalysis | None = None
     """How the posting fits the profile, when already analysed"""
 
+    terms: JobTerms | None = None
+    """Whether the job is remote and where, as its source gave them"""
+
 
 class JobRead(JobCreate):
     id: UUID
     """The job's id"""
 
     status: JobStatus
-    """Picked by the agent, saved or dismissed"""
+    """Picked or only found by the agent, saved or dismissed"""
 
     seen_at: datetime | None
     """When the user first opened the job; None while it is new"""
+
+    breaks: list[Preference] = Field(default_factory=list)
+    """The user's current preferences its terms break"""
 
 
 class JobList(BaseModel):
     model_config = ConfigDict(use_attribute_docstrings=True)
 
     jobs: list[JobRead]
-    """Every job, best fit first"""
+    """Every job: picks that break no preference, then picks that break one, each
+    best fit first, then jobs only found"""
 
     new_count: int
     """How many picks the user has not opened yet"""
@@ -165,13 +190,13 @@ class JobRunRead(BaseModel):
     """The earliest a worker may claim it"""
 
     found: int
-    """How many jobs find-jobs returned"""
+    """How many jobs find-jobs returned, ranked or not"""
 
     new: int
     """How many of them were not stored before"""
 
     matched: int
-    """How many of them fit at or above the user's min_score"""
+    """How many ranked jobs fit at or above the user's min_score and break no preference"""
 
     error: str
     """Why the last attempt failed; empty otherwise"""
@@ -204,8 +229,7 @@ class JobSearchAnswer(BaseModel):
     model_config = ConfigDict(use_attribute_docstrings=True)
 
     jobs: list[JobPosting]
-    """The jobs found, newest first, each once and none that breaks the user's
-    work mode or country preferences"""
+    """The jobs found, newest first, each once"""
 
     requests_left: int | None
     """Requests the user's key has left this period, if the source said"""
@@ -228,7 +252,10 @@ class FindJobsOutput(BaseModel):
     model_config = ConfigDict(use_attribute_docstrings=True)
 
     jobs: list[MatchedJob]
-    """Jobs that fit the profile and preferences, best first"""
+    """Jobs the agent ranked, best fit first"""
+
+    unranked: list[JobPosting] = Field(default_factory=list)
+    """Every other posting find-jobs' searches returned, each once"""
 
 
 class SavedJob(BaseModel):
@@ -256,7 +283,7 @@ class SavedJob(BaseModel):
     """When it was posted, if known"""
 
     status: JobStatus
-    """Picked by the job agent, saved by the user, or dismissed"""
+    """Picked or only found by the job agent, saved by the user, or dismissed"""
 
     fit: int | None
     """How well it fits the profile, out of 100; None until it is analysed"""
@@ -354,6 +381,7 @@ __all__ = [
     "JobRunRead",
     "JobSearch",
     "JobSearchAnswer",
+    "JobTerms",
     "JobUpdate",
     "PostingLine",
     "Requirement",

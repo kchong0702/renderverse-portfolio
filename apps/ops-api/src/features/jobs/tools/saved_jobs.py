@@ -23,8 +23,7 @@ class SavedJobsRequest(BaseModel):
     """Only jobs at a company whose name contains this; every company when None"""
 
     status: JobStatus | None = None
-    """Only jobs with this status; picked and saved ones, as the Jobs page shows,
-    when None"""
+    """Only jobs with this status; picked and saved ones when None"""
 
 
 async def saved_jobs(
