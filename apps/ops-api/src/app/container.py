@@ -58,6 +58,7 @@ class Container(containers.DeclarativeContainer):
         create_run_event_stream,
         sessions=session_factory,
         settings=settings.provided.ezcareer,
+        database=settings.provided.database,
         valkey=settings.provided.valkey,
     )
 

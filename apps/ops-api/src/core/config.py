@@ -282,8 +282,20 @@ class DatabaseSettings(BaseModel):
         extra="forbid", frozen=True, use_attribute_docstrings=True
     )
 
-    url: SecretStr = SecretStr("postgresql+asyncpg://ops:ops@localhost:5432/ops")
-    """SQLAlchemy async URL; Supabase through the session pooler"""
+    url: SecretStr = SecretStr("postgresql+psycopg://ops:ops@localhost:5432/ops")
+    """SQLAlchemy async URL; Supabase through the transaction pooler"""
+
+    listen_url: SecretStr | None = None
+    """URL of the connection that listens for run events, which needs a session of its
+    own: Supabase's session pooler or a direct connection; None uses url"""
+
+    @field_validator("url", mode="after")
+    @classmethod
+    def _psycopg_url(cls, url: SecretStr) -> SecretStr:
+        """Refuse another driver's URL, which create_engine's psycopg options break"""
+        if not url.get_secret_value().startswith("postgresql+psycopg://"):
+            raise ValueError("Use a postgresql+psycopg:// URL")
+        return url
 
     schema_name: str = Field(default="ops", pattern=r"^[a-z_][a-z0-9_]*$")
     """The schema that holds every table of ops-api, created when missing"""
@@ -595,6 +607,7 @@ class Settings(BaseSettings):
         validate_default=True,
         toml_file=str(_DEFAULT_TOML),
         use_attribute_docstrings=True,
+        hide_input_in_errors=True,
     )
 
     app: AppSettings = Field(default_factory=AppSettings)

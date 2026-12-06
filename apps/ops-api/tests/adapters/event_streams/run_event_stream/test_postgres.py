@@ -112,6 +112,7 @@ async def test_a_dropped_listener_keeps_trying_until_postgres_takes_it_again(
         EzcareerSettings(
             reconnect_initial_wait_seconds=0, reconnect_max_wait_seconds=0
         ),
+        "",
     )
     attempts: list[int] = []
 

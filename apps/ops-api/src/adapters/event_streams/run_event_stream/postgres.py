@@ -3,7 +3,7 @@ from contextlib import suppress
 from typing import Any
 
 import asyncpg
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import delete, func, insert, make_url, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from tenacity import AsyncRetrying, wait_exponential_jitter
 
@@ -20,11 +20,15 @@ class PostgresRunEventStream:
         self,
         sessions: async_sessionmaker[AsyncSession],
         settings: EzcareerSettings,
+        listen_url: str,
     ):
         """Keep run events in agent_events, deleted with their run, and wake readers in
-        other processes with NOTIFY"""
+        other processes with NOTIFY, listening on listen_url"""
         self._sessions = sessions
         """Sessions for reading and writing events"""
+
+        self._listen_url = listen_url
+        """Where the listening connection connects, keeping its session"""
 
         self._settings = settings
         """How long to wait before listening again"""
@@ -51,10 +55,10 @@ class PostgresRunEventStream:
 
     async def _listen(self) -> None:
         """Open the connection listening for changed runs"""
-        async with self._sessions() as session:
-            url = session.get_bind().url
         listener = await asyncpg.connect(
-            url.set(drivername="postgresql").render_as_string(hide_password=False)
+            make_url(self._listen_url)
+            .set(drivername="postgresql")
+            .render_as_string(hide_password=False)
         )
         await listener.add_listener(_CHANNEL, self._notified)
         listener.add_termination_listener(self._dropped)

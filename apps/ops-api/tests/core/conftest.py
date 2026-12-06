@@ -37,7 +37,9 @@ def postgres_event_stream(
     engine: AsyncEngine, settings: EzcareerSettings
 ) -> PostgresRunEventStream:
     """A run event stream of its own, like one more ops-api process's"""
-    return PostgresRunEventStream(create_session_factory(engine), settings)
+    return PostgresRunEventStream(
+        create_session_factory(engine), settings, DATABASE_URL
+    )
 
 
 @pytest.fixture

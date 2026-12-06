@@ -633,7 +633,7 @@ def sqlite_event_stream(
         async def _listen(self) -> None:
             """Listen for nothing"""
 
-    return _Unheard(sessions, settings)
+    return _Unheard(sessions, settings, "")
 
 
 async def _app(
@@ -670,6 +670,18 @@ async def _app(
     if engine.dialect.name == "sqlite":
         container.run_event_stream.override(
             providers.Object(sqlite_event_stream(session_factory, settings.ezcareer))
+        )
+    else:
+        from src.adapters.event_streams import PostgresRunEventStream
+
+        container.run_event_stream.override(
+            providers.Object(
+                PostgresRunEventStream(
+                    session_factory,
+                    settings.ezcareer,
+                    engine.url.render_as_string(hide_password=False),
+                )
+            )
         )
     container.artifact.override(
         providers.Object(

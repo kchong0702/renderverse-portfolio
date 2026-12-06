@@ -16,21 +16,20 @@ from src.core.config import DatabaseSettings
 
 
 def create_engine(settings: DatabaseSettings) -> AsyncEngine:
-    """Create the async engine, whose connections work in ops-api's schema; Supabase's
-    session pooler allows prepared statements but ignores a startup search_path"""
+    """Create the async engine, whose transactions work in ops-api's schema; Supabase's
+    transaction pooler may run each transaction on another connection, so it prepares
+    no statements and sets the schema in every transaction"""
     engine = create_async_engine(
         settings.url.get_secret_value(),
         pool_size=settings.pool_size,
         pool_pre_ping=True,
         echo=settings.echo,
+        connect_args={"prepare_threshold": None},
     )
 
-    @event.listens_for(engine.sync_engine, "connect", insert=True)
-    def _set_search_path(dbapi_connection, _record) -> None:
-        cursor = dbapi_connection.cursor()
-        cursor.execute(f'SET search_path TO "{settings.schema_name}"')
-        cursor.close()
-        dbapi_connection.commit()
+    @event.listens_for(engine.sync_engine, "begin")
+    def _set_search_path(connection) -> None:
+        connection.exec_driver_sql(f'SET LOCAL search_path TO "{settings.schema_name}"')
 
     return engine
 

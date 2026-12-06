@@ -154,7 +154,7 @@ async def test_closing_waits_for_a_run_still_saving_its_end(
             await asyncio.sleep(0.2)
             ended.append(run_id)
 
-    event_stream = _SlowEnd(factory, SETTINGS)
+    event_stream = _SlowEnd(factory, SETTINGS, "")
     coordinator = _coordinator(factory, event_stream)
     run = await _create(factory, coordinator.owner)
 
