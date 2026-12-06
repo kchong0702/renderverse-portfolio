@@ -149,9 +149,9 @@ export default function JobsPage() {
           <p role="alert" className="text-crit m-0 text-sm">
             {t("jobs.runFailed", { reason: find.error.message })}
           </p>
-        ) : started?.status === "failed" ? (
+        ) : run?.status === "failed" ? (
           <p role="alert" className="text-crit m-0 text-sm">
-            {t("jobs.runFailed", { reason: started.error })}
+            {t("jobs.runFailed", { reason: run.error })}
           </p>
         ) : (
           started && (
