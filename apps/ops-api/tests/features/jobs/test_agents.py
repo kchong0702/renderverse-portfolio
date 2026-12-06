@@ -1,13 +1,17 @@
 from datetime import timedelta
 from uuid import UUID, uuid4
 
+import httpx2
 import pytest
 
 from src.db.base import utcnow
 from src.db.queue import claim
+from src.features.documents.models import Document
 from src.features.jobs.models import JobRun
 from src.features.jobs.processing import JOB_RUNS
 from tests.conftest import PREFIX, a2a_sent, a2a_task, work
+from tests.core.conftest import DATABASE_URL
+from tests.features.jobs.test_tailor import DOCUMENTS, RESUME
 
 JOBS = f"{PREFIX}/jobs"
 
@@ -543,6 +547,69 @@ async def test_a_found_job_ranked_later_is_picked_and_others_keep_their_status(
         "jsearch-3": ("saved", 75),
     }
     assert (await _latest(client))["new"] == 0
+
+
+async def _deletes_found_jobs_the_latest_run_did_not_find(app, harness) -> None:
+    """Run twice and check the second run deletes only the found jobs it didn't
+    find that nothing points at, then once more finding nothing and deleting none"""
+    async with httpx2.AsyncClient(
+        transport=httpx2.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        await client.put(
+            f"{PREFIX}/settings/connections/jsearch", json={"api_key": "rapidapi-key"}
+        )
+        postings = {
+            name: _posting(name, "MY", True)
+            for name in ("stale", "refound", "applied", "tailored", "saved")
+        }
+        harness.outcomes = [
+            _found(
+                _ranked(_posting("picked", "MY", True), 80),
+                unranked=(*postings.values(),),
+            ),
+            _found(unranked=(postings["refound"],)),
+            _found(),
+        ]
+        await _find(client)
+        await work(app)
+        ids = {
+            job["external_id"]: job["id"]
+            for job in (await client.get(JOBS)).json()["jobs"]
+        }
+        await client.patch(f"{JOBS}/{ids['saved']}", json={"status": "saved"})
+        await client.post(f"{PREFIX}/applications", json={"job_id": ids["applied"]})
+        resume = (
+            await client.post(DOCUMENTS, json={"title": "Résumé", "body": RESUME})
+        ).json()
+        async with app.state.session_factory() as session, session.begin():
+            document = await session.get(Document, UUID(resume["id"]))
+            document.job_id = UUID(ids["tailored"])
+
+        await _find(client)
+        await work(app)
+
+        assert {
+            job["external_id"]: job["id"]
+            for job in (await client.get(JOBS)).json()["jobs"]
+        } == {name: ids[name] for name in ids if name != "stale"}
+        assert (await _latest(client))["new"] == 0
+
+        await _find(client)
+        await work(app)
+
+        assert len((await client.get(JOBS)).json()["jobs"]) == 5
+
+
+async def test_a_run_deletes_the_found_jobs_it_did_not_find(app, harness):
+    await _deletes_found_jobs_the_latest_run_did_not_find(app, harness)
+
+
+@pytest.mark.postgres
+@pytest.mark.skipif(not DATABASE_URL, reason="OPS_API_TEST_DATABASE_URL is not set")
+async def test_a_run_deletes_the_found_jobs_it_did_not_find_on_postgres(
+    postgres_app, harness
+):
+    await _deletes_found_jobs_the_latest_run_did_not_find(postgres_app, harness)
 
 
 async def test_picks_that_break_a_preference_are_flagged_and_listed_after_the_rest(

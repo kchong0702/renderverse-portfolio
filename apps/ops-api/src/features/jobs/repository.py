@@ -4,10 +4,11 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import exists, select
+from sqlalchemy import delete, exists, select
 
 from src.db.repository import Repository
-from src.features.jobs.enums import RunStatus, RunTrigger
+from src.features.documents.models import Document
+from src.features.jobs.enums import JobStatus, RunStatus, RunTrigger
 from src.features.jobs.models import Job, JobRun
 from src.features.jobs.schemas import JobSearch
 
@@ -31,6 +32,19 @@ class JobRepository(Repository):
         """The user's job with this id at its source, if stored"""
         return await self._session.scalar(
             select(Job).where(Job.user_id == user_id, Job.external_id == external_id)
+        )
+
+    async def delete_found_except(self, user_id: UUID, external_ids: set[str]) -> None:
+        """Delete the user's found jobs with none of the source ids, except those an
+        application or a tailored document points at"""
+        await self._session.execute(
+            delete(Job).where(
+                Job.user_id == user_id,
+                Job.status == JobStatus.FOUND,
+                Job.external_id.not_in(external_ids),
+                ~exists().where(Job.metadata.tables["applications"].c.job_id == Job.id),
+                ~exists().where(Document.job_id == Job.id),
+            )
         )
 
     async def get_latest_run(self, user_id: UUID) -> JobRun | None:

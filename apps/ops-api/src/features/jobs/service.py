@@ -247,7 +247,8 @@ class JobService:
         self, run: JobRun, reply: FindJobsOutput, source: str
     ) -> None:
         """Store ranked jobs as picks and other new postings as found, cut to fit or
-        skipped when the URL is too long, and count them on the run"""
+        skipped when the URL is too long, count them on the run, and delete found jobs
+        the run didn't find unless it found none"""
         storable = []
         for posting, job in [
             *((job.posting, job) for job in reply.jobs),
@@ -297,6 +298,10 @@ class JobService:
             and not job.breaks
             for job, _ in added
         )
+        if storable:
+            await self._repository.delete_found_except(
+                run.user_id, {posting.id for posting, _ in storable}
+            )
 
     async def analyse_posting(self, user_id: UUID, job_id: UUID) -> JobRead:
         """Run analyse-job on the job's posting and the profile, and store the
