@@ -25,7 +25,7 @@ async def _find_jobs(
         )
     except (ValidationError, ExecuteError) as error:
         raise ToolException(str(error)) from error
-    return to_json(output).decode()
+    return to_json({"jobs": output["jobs"]}).decode()
 
 
 def find_jobs_tool(graph: CompiledStateGraph) -> BaseTool:

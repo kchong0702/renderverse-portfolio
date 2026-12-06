@@ -20,9 +20,6 @@ class CheckRule(StrEnum):
     DUPLICATE_JOB = "duplicate_job"
     """A job is ranked more than once"""
 
-    BREAKS_PREFERENCES = "breaks_preferences"
-    """A ranked job breaks the user's work mode or country preference"""
-
     NOT_APPLICABLE = "not_applicable"
     """A changeset's edits don't apply to the document"""
 

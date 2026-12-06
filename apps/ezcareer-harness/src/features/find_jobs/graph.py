@@ -11,7 +11,7 @@ from src.agents import AgentOverride
 from src.core.config import get_settings
 from src.core.errors import ExecuteError
 from src.features.find_jobs.configurations import CHECKS, FindJobsConfigurations
-from src.features.find_jobs.ranking import matched_jobs
+from src.features.find_jobs.ranking import matched_jobs, unranked_jobs
 from src.features.find_jobs.schemas import MatchedJob, RankedJobs
 from src.shared.checks import CheckError, CheckReport, CheckRule, report_check
 from src.shared.jobs import FoundJobs, JobPosting, JobSearch
@@ -39,6 +39,9 @@ class FindJobsOutput(BaseModel):
 
     jobs: list[MatchedJob] = Field(default_factory=list)
     """Ranked jobs with their computed fit, for ops"""
+
+    unranked: list[JobPosting] = Field(default_factory=list)
+    """Every other posting the searches found, each once, in the order found"""
 
 
 class FindJobsState(FindJobsInput, FindJobsOutput):
@@ -98,8 +101,13 @@ def _brief(state: FindJobsState) -> dict:
 
 
 def _output(state: FindJobsState) -> dict:
-    """Join the ranked jobs with their postings, highest fit first"""
-    return {"jobs": matched_jobs(state.structured_response, _postings(state.messages))}
+    """Join the ranked jobs with their postings, highest fit first, and keep the
+    postings the agent didn't rank"""
+    postings = _postings(state.messages)
+    return {
+        "jobs": matched_jobs(state.structured_response, postings),
+        "unranked": unranked_jobs(state.structured_response, postings),
+    }
 
 
 def build_graph(

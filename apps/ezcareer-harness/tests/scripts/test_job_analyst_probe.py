@@ -54,7 +54,10 @@ async def test_probe_answers_parallel_searches_each_with_its_own_result(
         },
     )
 
-    assert (result["error"], result["output"]) == (None, {"jobs": []})
+    assert (result["error"], result["output"]["jobs"]) == (None, [])
+    assert [posting["id"] for posting in result["output"]["unranked"]] == [
+        job["id"] for job in FOUND["jobs"]
+    ]
     searched = [m for m in model.requests[-1] if isinstance(m, ToolMessage)][-2:]
     assert sorted(json.loads(m.text)["requests_left"] for m in searched) == [
         1,
