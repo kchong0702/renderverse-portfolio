@@ -63,10 +63,12 @@ export default function EntryPanel({
 }) {
   const { t } = useTranslation();
   const closeDetails = useEditorStore((state) => state.closeDetails);
-  const found = entryAt(document.body.content.blocks, path)!;
+  const found = entryAt(document.body.content.blocks, path);
+  if (!found?.item) return null;
   const fields = entryFields[found.block.kind];
+  const placeField = fields.place;
   const { title, subtitle, dates, place } = partsOf(
-    found.item!,
+    found.item,
     found.block.kind,
   );
   const labels: Record<string, string> = t("documents.entryPanel.fields", {
@@ -109,13 +111,13 @@ export default function EntryPanel({
           }
           className="flex-[1_1_140px]"
         />
-        {fields.place && (
+        {placeField && (
           <LiveField
             label={t("documents.entryPanel.fields.location")}
             value={place?.text ?? ""}
             placeholder={t("documents.entryPanel.locationPlaceholder")}
             onChange={(text) =>
-              update(fields.place!, text ? valueOf(text, source) : null)
+              update(placeField, text ? valueOf(text, source) : null)
             }
             className="flex-[1_1_140px]"
           />

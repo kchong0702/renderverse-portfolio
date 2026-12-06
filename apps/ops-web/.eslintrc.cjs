@@ -23,6 +23,7 @@ module.exports = {
       extends: ["plugin:@typescript-eslint/recommended"],
       rules: {
         "react/prop-types": "off",
+        "@typescript-eslint/no-non-null-assertion": "error",
       },
     },
   ],
