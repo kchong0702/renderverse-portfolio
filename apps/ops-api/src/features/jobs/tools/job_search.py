@@ -18,7 +18,7 @@ class JobSearchRequest(JobQuery):
     """A paused run asks ops-api to search for jobs on the user's key"""
 
 
-def _kept(postings: list[JobPosting]) -> list[JobPosting]:
+def _deduplicated(postings: list[JobPosting]) -> list[JobPosting]:
     """The postings newest first, each job once"""
     unique: dict[tuple[str, str, str], JobPosting] = {}
     for posting in sorted(
@@ -68,7 +68,9 @@ async def job_search(
         await _connections(session, source).record_quota(
             user_id, found.remaining, found.limit
         )
-    return JobSearchAnswer(jobs=_kept(found.jobs), requests_left=found.remaining)
+    return JobSearchAnswer(
+        jobs=_deduplicated(found.jobs), requests_left=found.remaining
+    )
 
 
 __all__ = ["JobSearchRequest", "job_search", "source_key"]

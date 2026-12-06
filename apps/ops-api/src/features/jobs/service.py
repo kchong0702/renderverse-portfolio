@@ -246,7 +246,7 @@ class JobService:
     async def keep_found(self, run: JobRun, reply: FindJobsOutput, source: str) -> None:
         """Store ranked jobs as picks and other new postings as found, cut to fit or
         skipped when the URL is too long, and count them on the run"""
-        kept = []
+        storable = []
         for posting, job in [
             *((job.posting, job) for job in reply.jobs),
             *((posting, None) for posting in reply.unranked),
@@ -256,9 +256,9 @@ class JobService:
                     "job_url_too_long", run_id=str(run.id), posting_id=posting.id
                 )
             else:
-                kept.append((posting, job))
+                storable.append((posting, job))
         added = []
-        for posting, job in kept:
+        for posting, job in storable:
             if job is None and await self._repository.get_job_at_source(
                 run.user_id, posting.id
             ):
@@ -287,7 +287,7 @@ class JobService:
                 )
             )
         min_score = (await self._preferences.get(run.user_id)).min_score
-        run.found = len(kept)
+        run.found = len(storable)
         run.new = sum(created for _, created in added)
         run.matched = sum(
             job.analysis is not None
