@@ -10,9 +10,9 @@ import {
 import "@renderverse/document-renderer/fonts.css";
 import "@renderverse/document-renderer/styles.css";
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { useTranslation } from "react-i18next";
 import type { DocumentRecord, Edit } from "../api/documents";
 import { arrangementOf } from "../lib/arrangement";
+import { layOutSheets } from "../lib/sheets";
 import { useEditorStore } from "../state/editorStore";
 import AddSkill from "./ui/AddSkill";
 import BlockFrame from "./ui/BlockFrame";
@@ -25,6 +25,7 @@ import RegionFrame from "./ui/RegionFrame";
 import RichTextField from "./RichTextField";
 
 const PX_PER_MM = 96 / 25.4;
+const GAP_MM = 8;
 
 const RichField = (props: { path: string; value: RichValue }) => (
   <RichTextField {...props} className="dr-rich" />
@@ -67,27 +68,39 @@ export default function DocumentPage({
   pages: number;
   onPages: (pages: number) => void;
 }) {
-  const { t } = useTranslation();
   const setToolbar = useEditorStore((state) => state.setToolbar);
   const well = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const pushed = useRef(new Map<HTMLElement, string>());
   const [available, setAvailable] = useState(0);
   const design = record.body.design;
   const template = templates[design.template] ?? templates.classic;
   const [width, height] = PAGE_MM[design.page_size];
   const zoom = Math.min(available / (width * PX_PER_MM), 1);
-  const perPage = (height - 2 * design.margins_mm) * PX_PER_MM;
 
   useLayoutEffect(() => {
     const content = frame.current!.querySelector<HTMLElement>(".dr-page")!;
-    const observer = new ResizeObserver(() => {
+    const layOut = () => {
       setAvailable(well.current!.clientWidth - 88);
-      onPages(Math.max(1, Math.ceil(content.offsetHeight / perPage - 0.005)));
-    });
+      onPages(
+        layOutSheets(
+          sheet.current!,
+          {
+            height: height * PX_PER_MM,
+            margin: design.margins_mm * PX_PER_MM,
+            gap: GAP_MM * PX_PER_MM,
+          },
+          pushed.current,
+        ),
+      );
+    };
+    layOut();
+    const observer = new ResizeObserver(layOut);
     observer.observe(well.current!);
     observer.observe(content);
     return () => observer.disconnect();
-  }, [onPages, perPage]);
+  });
 
   return (
     <div
@@ -96,19 +109,31 @@ export default function DocumentPage({
     >
       <div
         ref={frame}
-        className="relative bg-white text-[#1C1917] shadow-[0_4px_18px_rgba(28,25,23,0.10)]"
+        className="relative text-[#1C1917]"
         style={{ width: width * PX_PER_MM * zoom }}
         onMouseUp={() => setToolbar(toolbarAt(frame.current!))}
         onKeyUp={() => setToolbar(toolbarAt(frame.current!))}
       >
         <style>{pageCss(record.body, template)}</style>
+        {Array.from({ length: pages }, (_, index) => (
+          <div
+            key={index}
+            aria-hidden="true"
+            className="pointer-events-none absolute right-0 left-0 bg-white shadow-[0_4px_18px_rgba(28,25,23,0.10)]"
+            style={{
+              top: index * (height + GAP_MM) * PX_PER_MM * zoom,
+              height: height * PX_PER_MM * zoom,
+            }}
+          />
+        ))}
         <div
-          className="pagedjs_page"
+          ref={sheet}
+          className="pagedjs_page relative"
           style={
             {
               zoom: zoom || 1,
               width: `${width}mm`,
-              minHeight: `${height}mm`,
+              minHeight: `${pages * (height + GAP_MM) - GAP_MM}mm`,
               padding: `${design.margins_mm}mm 0`,
               boxSizing: "border-box",
               "--unzoom": 1 / (zoom || 1),
@@ -138,17 +163,13 @@ export default function DocumentPage({
           <div
             key={index}
             aria-hidden="true"
-            className="pointer-events-none absolute right-[-12px] left-[-12px] border-t-2 border-dashed border-[#D97706]"
+            className="bg-well pointer-events-none absolute right-0 left-0 z-[2]"
             style={{
-              top: Math.round(
-                (design.margins_mm * PX_PER_MM + (index + 1) * perPage) * zoom,
-              ),
+              top:
+                ((index + 1) * (height + GAP_MM) - GAP_MM) * PX_PER_MM * zoom,
+              height: GAP_MM * PX_PER_MM * zoom,
             }}
-          >
-            <span className="absolute top-[-22px] right-0 rounded-full bg-[#FFF7E6] px-2 py-px font-sans text-[11px] font-semibold text-[#A35400]">
-              {t("documents.page.pageStarts", { page: index + 2 })}
-            </span>
-          </div>
+          />
         ))}
         <FormatToolbar />
       </div>
