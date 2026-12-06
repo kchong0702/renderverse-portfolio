@@ -56,14 +56,21 @@ export default function ShortcutCards({
                   .join(" · ")}
           </span>
         )}
-        {run?.finished_at && daysFromToday(run.finished_at) === 0 && (
-          <span className="mt-1.5 tabular-nums">
-            {t("dashboard.agent.today", {
-              found: run.found,
-              new: run.new,
-              matched: run.matched,
-            })}
+        {run?.status === "failed" ? (
+          <span className="text-crit mt-1.5 text-sm">
+            {t("jobs.runFailed", { reason: run.error })}
           </span>
+        ) : (
+          run?.finished_at &&
+          daysFromToday(run.finished_at) === 0 && (
+            <span className="mt-1.5 tabular-nums">
+              {t("dashboard.agent.today", {
+                found: run.found,
+                new: run.new,
+                matched: run.matched,
+              })}
+            </span>
+          )
         )}
       </Link>
       {isAdmin && (
