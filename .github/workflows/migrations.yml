@@ -13,13 +13,13 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_USER: ops
-          POSTGRES_PASSWORD: ops
-          POSTGRES_DB: ops
+          POSTGRES_USER: renderverse
+          POSTGRES_PASSWORD: renderverse
+          POSTGRES_DB: renderverse
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U ops -d ops"
+          --health-cmd "pg_isready -U renderverse -d renderverse"
           --health-interval 2s
           --health-timeout 5s
           --health-retries 15
@@ -34,8 +34,8 @@ jobs:
           --health-retries 15
 
     env:
-      OPS_API_DATABASE__URL: postgresql+asyncpg://ops:ops@localhost:5432/ops
-      OPS_API_TEST_DATABASE_URL: postgresql+asyncpg://ops:ops@localhost:5432/ops
+      OPS_API_DATABASE__URL: postgresql+asyncpg://renderverse:renderverse@localhost:5432/renderverse
+      OPS_API_TEST_DATABASE_URL: postgresql+asyncpg://renderverse:renderverse@localhost:5432/renderverse
       OPS_API_TEST_VALKEY_URL: valkey://localhost:6379/0
 
     defaults:
@@ -73,20 +73,20 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_USER: ops
-          POSTGRES_PASSWORD: ops
-          POSTGRES_DB: ops
+          POSTGRES_USER: renderverse
+          POSTGRES_PASSWORD: renderverse
+          POSTGRES_DB: renderverse
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U ops -d ops"
+          --health-cmd "pg_isready -U renderverse -d renderverse"
           --health-interval 2s
           --health-timeout 5s
           --health-retries 15
 
     env:
-      EZCAREER_HARNESS_DATABASE__URL: postgresql+psycopg://ops:ops@localhost:5432/ops
-      EZCAREER_HARNESS_TEST_DATABASE_URL: postgresql+psycopg://ops:ops@localhost:5432/ops
+      EZCAREER_HARNESS_DATABASE__URL: postgresql+psycopg://renderverse:renderverse@localhost:5432/renderverse
+      EZCAREER_HARNESS_TEST_DATABASE_URL: postgresql+psycopg://renderverse:renderverse@localhost:5432/renderverse
 
     defaults:
       run:

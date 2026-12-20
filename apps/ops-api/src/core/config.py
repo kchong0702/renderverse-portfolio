@@ -282,7 +282,9 @@ class DatabaseSettings(BaseModel):
         extra="forbid", frozen=True, use_attribute_docstrings=True
     )
 
-    url: SecretStr = SecretStr("postgresql+asyncpg://ops:ops@localhost:5432/ops")
+    url: SecretStr = SecretStr(
+        "postgresql+asyncpg://renderverse:renderverse@localhost:5432/renderverse"
+    )
     """SQLAlchemy async URL; Supabase through the session pooler"""
 
     schema_name: str = Field(default="ops", pattern=r"^[a-z_][a-z0-9_]*$")

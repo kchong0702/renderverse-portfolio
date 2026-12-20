@@ -4,7 +4,7 @@ ezcareer-harness keeps its tasks and checkpoints, including each conversation's 
 
 ## Locally
 
-1. Start the shared Postgres from the repository root: `docker compose up -d postgres`. It listens on `localhost:5432` with user, password and database `ops`, which `[database] url` in `config.toml` points at.
+1. Start the shared Postgres from the repository root: `docker compose up -d postgres`. It listens on `localhost:5432` with user, password and database `renderverse`, which `[database] url` in `config.toml` points at.
 2. Run `pnpm nx run ezcareer-harness:migrate`. It runs the harness's Alembic migrations (`uv run alembic upgrade head`), which create the `ezcareer` schema when missing and the `task_owners` table, and keep their version in `ezcareer.alembic_version`. Run it again after you pull a new migration.
 3. Run `pnpm nx run ezcareer-harness:dev`. At startup the harness creates the A2A and LangGraph tables when missing and takes over the tasks a stopped process left working.
 
@@ -24,4 +24,4 @@ To change the `task_owners` table, edit it in `src/infrastructure/stores/task_ow
 
 ## Tests and probes
 
-Tests set `EZCAREER_HARNESS_STORES=memory` in `tests/conftest.py`, and `scripts/probe.py` sets it before it loads settings, so neither needs a database. Tests marked `postgres` run only when `EZCAREER_HARNESS_TEST_DATABASE_URL` points at a scratch database, for example `EZCAREER_HARNESS_TEST_DATABASE_URL=postgresql+psycopg://ops:ops@localhost:5432/<scratch> uv run pytest -m postgres`. Each test works in a schema of its own and drops it.
+Tests set `EZCAREER_HARNESS_STORES=memory` in `tests/conftest.py`, and `scripts/probe.py` sets it before it loads settings, so neither needs a database. Tests marked `postgres` run only when `EZCAREER_HARNESS_TEST_DATABASE_URL` points at a scratch database, for example `EZCAREER_HARNESS_TEST_DATABASE_URL=postgresql+psycopg://renderverse:renderverse@localhost:5432/<scratch> uv run pytest -m postgres`. Each test works in a schema of its own and drops it.
