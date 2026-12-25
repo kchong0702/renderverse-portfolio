@@ -10,8 +10,6 @@ from src.app.container import Container
 from src.core.config import get_settings, reload_settings
 from src.core.errors import ExecuteError
 from src.features.analyse_job import build_graph
-from src.infrastructure.observability import tracing
-from src.infrastructure.observability.instrumentation import instrument
 from tests.conftest import ScriptedChatModel
 
 URL = "https://jobs.example.com/acme/senior-backend"
@@ -270,36 +268,27 @@ async def test_neither_a_page_nor_pasted_text_that_is_a_posting_fails_the_flow(
         )
 
 
-async def test_trace_records_the_agent_hash_check_rounds_and_tool_calls(
-    posting, make_settings, span_exporters
-):
-    instrument(
-        make_settings(
-            tracing_enabled=True,
-            otlp_endpoint="http://collector:4318",
-            instrumentations=["langchain"],
-        )
-    )
+async def test_trace_records_the_agent_hash_check_rounds_and_tool_calls(posting, spans):
     model = _scripted(
         _answer("Five years of Python"), _answer("5+ years of Python in production")
     )
 
     await build_graph(Container().job_analyst.agent(model=model)).ainvoke(INPUT)
-    tracing.shutdown_tracing()
 
-    [exporter] = span_exporters
-    checks = [s for s in exporter.spans if s.name == "check"]
+    checks = [s for s in spans.get_finished_spans() if s.name == "check"]
     assert [s.attributes["check.error_count"] for s in checks] == [1, 0]
     assert json.loads(checks[0].attributes["check.errors"])[0]["rule"] == (
         "not_verbatim"
     )
-    assert {s.context.trace_id for s in exporter.spans} == {checks[0].context.trace_id}
+    assert {s.context.trace_id for s in spans.get_finished_spans()} == {
+        checks[0].context.trace_id
+    }
     assert Container().registry()["job-analyst"].hash in {
         json.loads(s.attributes["metadata"]).get("agent_hash")
-        for s in exporter.spans
+        for s in spans.get_finished_spans()
         if "metadata" in s.attributes
     }
-    assert "read_profile_facts" in {s.name for s in exporter.spans}
+    assert "read_profile_facts" in {s.name for s in spans.get_finished_spans()}
 
 
 async def test_candidate_configurations_without_the_check_take_the_first_answer(

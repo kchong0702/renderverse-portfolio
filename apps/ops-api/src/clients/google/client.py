@@ -5,6 +5,7 @@ from datetime import datetime
 from urllib.parse import urlencode
 
 import httpx2
+from observability import get_logger
 from pydantic import BaseModel, ValidationError
 
 from src.clients.google.schemas import (
@@ -23,7 +24,6 @@ from src.clients.google.schemas import (
 )
 from src.core.config import GoogleSettings
 from src.core.exceptions import AlreadyExists, Conflict, NotFound, ServiceUnavailable
-from src.core.logging import get_logger
 
 RECONNECT = "Google access expired or was revoked; reconnect Google in Settings"
 """Why a request needs the user to connect Google again"""

@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from uuid import UUID, uuid4
 
 from document_schema import ChangesetStatus
+from observability import get_logger
 from pydantic import BaseModel, JsonValue, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -30,7 +31,6 @@ from src.clients.ezcareer import (
     new_message,
 )
 from src.core.exceptions import Conflict, InvalidInput, NotFound
-from src.core.logging import get_logger
 from src.core.runners import AgentRun, AgentRunCoordinator, AgentRunner
 from src.db.base import utcnow
 from src.features.assistant.enums import Agent, MessageRole

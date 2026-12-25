@@ -3,6 +3,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from document_schema import DocumentKind
+from observability import get_logger
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,7 +14,6 @@ from src.core.exceptions import (
     NotFound,
     ServiceUnavailable,
 )
-from src.core.logging import get_logger
 from src.core.runners import WorkflowRunner
 from src.db.base import utcnow
 from src.features.assistant.schemas import StartedTurn

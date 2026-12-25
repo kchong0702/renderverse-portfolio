@@ -3,6 +3,7 @@ from __future__ import annotations
 from urllib.parse import urlsplit
 
 import httpx2
+from observability import get_logger
 from opentelemetry.instrumentation.httpx import HTTPX2ClientInstrumentor
 from pydantic import ValidationError
 from tenacity import (
@@ -19,7 +20,6 @@ from src.adapters.job_sources.jsearch.schemas import (
 )
 from src.core.config import JSearchSettings
 from src.core.exceptions import InvalidInput, ServiceUnavailable
-from src.core.logging import get_logger
 
 logger = get_logger(__name__)
 

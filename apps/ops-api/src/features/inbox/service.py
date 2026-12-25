@@ -12,6 +12,7 @@ from hashlib import sha256
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from observability import get_logger
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,7 +31,6 @@ from src.core.exceptions import (
     NotFound,
     ServiceUnavailable,
 )
-from src.core.logging import get_logger
 from src.core.runners import WorkflowRunner
 from src.db.base import as_utc, utcnow
 from src.features.applications.enums import NextStepFormat, StepKind, StepStatus

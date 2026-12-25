@@ -5,11 +5,11 @@ from typing import override
 
 import httpx
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from observability import get_logger
 
 from src.core.config import IntentSettings
 from src.features.intent.classifier import IntentClassifier
 from src.features.intent.models import Intent, IntentType
-from src.infrastructure.observability.logging import get_logger
 
 _logger = get_logger(__name__)
 

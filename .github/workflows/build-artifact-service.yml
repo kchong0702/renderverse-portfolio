@@ -6,6 +6,7 @@ on:
     paths:
       - apps/artifact-service/**
       - packages/document-schema/**
+      - packages/observability/**
       - packages/document-renderer/**
       - pyproject.toml
       - uv.lock

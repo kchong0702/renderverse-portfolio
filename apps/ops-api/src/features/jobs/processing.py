@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
+from observability import get_logger
 from pydantic import ValidationError
 from sqlalchemy import ColumnElement, and_, exists, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -11,7 +12,6 @@ from sqlalchemy.orm import aliased
 from src.app.actor import set_actor, user_actor
 from src.app.container import Container
 from src.core.exceptions import ServiceException, ServiceUnavailable
-from src.core.logging import get_logger
 from src.core.providers import Provider
 from src.db.queue import Queue, complete, fail
 from src.features.jobs.enums import RunStatus

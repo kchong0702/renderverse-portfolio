@@ -16,8 +16,6 @@ from pydantic import BaseModel
 
 from src.agents import Agent, AgentOverride, build_agent, load_agents
 from src.core.config import AgentSettings, Settings
-from src.infrastructure.observability import tracing
-from src.infrastructure.observability.instrumentation import instrument
 from src.shared.run_context import RunContext
 from tests.conftest import ScriptedChatModel
 
@@ -354,16 +352,7 @@ def test_agent_hash_leaves_out_python_bytecode(tmp_path: Path):
     assert Agent.load(copy).hash == before
 
 
-async def test_trace_records_the_agent_hash_and_the_tool_calls(
-    make_settings, span_exporters
-):
-    instrument(
-        make_settings(
-            tracing_enabled=True,
-            otlp_endpoint="http://collector:4318",
-            instrumentations=["langchain"],
-        )
-    )
+async def test_trace_records_the_agent_hash_and_the_tool_calls(spans):
     model = ScriptedChatModel(
         replies=[
             _call("look_up_name", person="Lovelace"),
@@ -372,16 +361,14 @@ async def test_trace_records_the_agent_hash_and_the_tool_calls(
     )
 
     await _ask(model)
-    tracing.shutdown_tracing()
 
-    [exporter] = span_exporters
     hashes = {
         json.loads(span.attributes["metadata"]).get("agent_hash")
-        for span in exporter.spans
+        for span in spans.get_finished_spans()
         if "metadata" in span.attributes
     }
     assert hashes == {Agent.load(GREETER).hash}
-    assert "look_up_name" in {span.name for span in exporter.spans}
+    assert "look_up_name" in {span.name for span in spans.get_finished_spans()}
 
 
 async def test_a_skill_tool_is_offered_only_after_its_skill_is_read():

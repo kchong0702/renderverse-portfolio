@@ -35,6 +35,7 @@ WORKDIR /app
 
 COPY pyproject.toml uv.lock ./
 COPY apps/ezbot-harness/pyproject.toml ./apps/ezbot-harness/
+COPY packages/observability ./packages/observability
 
 RUN uv sync --frozen --no-dev --package ezbot-harness
 
@@ -51,6 +52,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN useradd --create-home --uid 10001 ezbot
 
 COPY --from=ezbot-build /app/.venv /app/.venv
+COPY --from=ezbot-build /app/packages/observability /app/packages/observability
 COPY --from=ezbot-build /app/apps/ezbot-harness /app/apps/ezbot-harness
 
 USER ezbot

@@ -26,6 +26,8 @@ COPY apps/artifact-service/pyproject.toml ./apps/artifact-service/
 
 COPY packages/document-schema ./packages/document-schema
 
+COPY packages/observability ./packages/observability
+
 RUN uv sync --frozen --no-dev --package artifact-service
 
 COPY apps/artifact-service ./apps/artifact-service
@@ -42,6 +44,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 COPY --from=artifact-service-build /app/.venv /app/.venv
 
 COPY --from=artifact-service-build /app/packages/document-schema /app/packages/document-schema
+
+COPY --from=artifact-service-build /app/packages/observability /app/packages/observability
 
 COPY --from=artifact-service-build /app/apps/artifact-service /app/apps/artifact-service
 

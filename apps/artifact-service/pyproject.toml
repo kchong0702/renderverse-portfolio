@@ -9,21 +9,19 @@ requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.142.2",
     "document-schema",
-    "opentelemetry-exporter-otlp-proto-http>=1.45.0",
-    "opentelemetry-sdk>=1.45.0",
+    "observability[fastapi]",
     "pydantic-settings>=2.15.0",
     "python-dotenv>=1.2.4",
     "pyyaml>=6.0.3",
-    "structlog>=26.1.0",
     "uvicorn[standard]>=0.54.0",
     "playwright>=1.64.1",
     "filetype>=1.2.0",
     "httpx2>=2.13.1",
-    "opentelemetry-instrumentation-fastapi>=0.66b0",
 ]
 
 [tool.uv.sources]
 document-schema = { workspace = true }
+observability = { workspace = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -37,6 +35,7 @@ known-first-party = ["src"]
 
 [dependency-groups]
 dev = [
+    "opentelemetry-sdk>=1.45.0",
     "pyright>=1.1.414",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",

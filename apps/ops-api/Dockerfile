@@ -12,6 +12,8 @@ COPY apps/ops-api/pyproject.toml ./apps/ops-api/
 
 COPY packages/document-schema ./packages/document-schema
 
+COPY packages/observability ./packages/observability
+
 RUN uv sync --frozen --no-dev --package ops-api
 
 COPY apps/ops-api ./apps/ops-api
@@ -27,6 +29,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 COPY --from=ops-api-build /app/.venv /app/.venv
 
 COPY --from=ops-api-build /app/packages/document-schema /app/packages/document-schema
+
+COPY --from=ops-api-build /app/packages/observability /app/packages/observability
 
 COPY --from=ops-api-build /app/apps/ops-api /app/apps/ops-api
 

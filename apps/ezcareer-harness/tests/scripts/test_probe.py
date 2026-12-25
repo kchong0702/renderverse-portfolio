@@ -5,12 +5,12 @@ from pathlib import Path
 
 import pytest
 from langchain_core.messages import HumanMessage
+from opentelemetry import trace
 from pydantic import BaseModel
 
 from scripts import probe
 from src.agents import AgentOverride, build_agent, load_agents
 from src.core.config import get_settings, reload_settings
-from src.infrastructure import get_tracer
 from tests.agents.test_builder import FIXTURES, Greeting, _call, look_up_name
 from tests.conftest import ScriptedChatModel
 
@@ -46,7 +46,7 @@ async def _greet(task: object) -> object:
         ),
     )
     greeting = result["structured_response"]
-    with get_tracer(__name__).start_as_current_span("checks") as span:
+    with trace.get_tracer(__name__).start_as_current_span("checks") as span:
         span.set_attribute(
             "check.errors",
             json.dumps([e for name in profile.checks for e in CHECKS[name](greeting)]),

@@ -6,6 +6,7 @@ from contextlib import suppress
 from datetime import timedelta
 
 from fastapi.sse import format_sse_event
+from observability import get_logger
 from pydantic import BaseModel
 from pydantic_core import to_json
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -38,7 +39,6 @@ from src.core.exceptions import (
     ServiceException,
     ServiceUnavailable,
 )
-from src.core.logging import get_logger
 from src.core.runners.enums import AgentRunStatus
 from src.core.runners.errors import HarnessGivenUp
 from src.core.runners.models import AgentRun
