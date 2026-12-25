@@ -20,7 +20,7 @@ docker compose run --rm --no-deps ezcareer-harness alembic upgrade head
 
 ## Migrations
 
-To change the `task_owners` table, edit it in `src/infrastructure/stores/task_owners.py`, then run `uv run alembic revision --autogenerate -m "<what changed>"` in `apps/ezcareer-harness` and check the new file in `migrations/versions/`. Alembic manages only the tables in that module's `metadata`. a2a-sdk and LangGraph create their own.
+To change the `task_owners` table, edit its ORM model in `src/infrastructure/stores/models.py`, then run `uv run alembic revision --autogenerate -m "<what changed>"` in `apps/ezcareer-harness` and check the new file in `migrations/versions/`. Alembic manages only the models on that module's `Base`. a2a-sdk and LangGraph create their own.
 
 ## Tests and probes
 

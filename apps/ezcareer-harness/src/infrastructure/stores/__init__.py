@@ -1,3 +1,4 @@
+from src.infrastructure.stores.models import Base
 from src.infrastructure.stores.postgres import (
     create_engine,
     create_pool,
@@ -7,7 +8,6 @@ from src.infrastructure.stores.task_owners import (
     MemoryTaskOwners,
     PostgresTaskOwners,
     TaskOwners,
-    metadata,
 )
 from src.infrastructure.stores.thread_lock import (
     MemoryThreadLock,
@@ -16,6 +16,7 @@ from src.infrastructure.stores.thread_lock import (
 )
 
 __all__ = [
+    "Base",
     "MemoryTaskOwners",
     "MemoryThreadLock",
     "PostgresTaskOwners",
@@ -24,6 +25,5 @@ __all__ = [
     "ThreadLock",
     "create_engine",
     "create_pool",
-    "metadata",
     "setup_postgres",
 ]

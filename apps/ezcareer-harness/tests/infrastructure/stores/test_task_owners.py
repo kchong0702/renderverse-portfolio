@@ -9,12 +9,8 @@ from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.core.config import DatabaseSettings
-from src.infrastructure.stores import (
-    PostgresTaskOwners,
-    create_engine,
-    metadata,
-)
-from src.infrastructure.stores.task_owners import task_owners
+from src.infrastructure.stores import Base, PostgresTaskOwners, create_engine
+from src.infrastructure.stores.models import TaskOwner
 
 DATABASE_URL = os.environ.get("EZCAREER_HARNESS_TEST_DATABASE_URL", "")
 
@@ -35,7 +31,7 @@ async def engines() -> AsyncIterator[list[AsyncEngine]]:
     engines = [create_engine(settings), create_engine(settings)]
     async with engines[0].begin() as connection:
         await connection.execute(text(f'CREATE SCHEMA "{settings.schema_name}"'))
-        await connection.run_sync(metadata.create_all)
+        await connection.run_sync(Base.metadata.create_all)
     yield engines
     async with engines[0].begin() as connection:
         await connection.execute(text(f'DROP SCHEMA "{settings.schema_name}" CASCADE'))
@@ -47,8 +43,8 @@ async def _age(engine: AsyncEngine, seconds: int) -> None:
     """Backdates every heartbeat by seconds"""
     async with engine.begin() as connection:
         await connection.execute(
-            update(task_owners).values(
-                heartbeat_at=task_owners.c.heartbeat_at
+            update(TaskOwner).values(
+                heartbeat_at=TaskOwner.heartbeat_at
                 - text(f"interval '{seconds} seconds'")
             )
         )
