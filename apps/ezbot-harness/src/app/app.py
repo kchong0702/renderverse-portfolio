@@ -2,18 +2,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from observability import configure_observability, shutdown_observability
+from observability.langchain import instrument_langchain
 
 from src.app.container import Container
 from src.app.router import api_router as v1_router
 from src.core.config import get_settings
-from src.infrastructure import (
-    configure_logging,
-    configure_metrics,
-    configure_tracing,
-    instrument,
-    shutdown_metrics,
-    shutdown_tracing,
-)
 
 _settings = get_settings()
 
@@ -41,18 +35,19 @@ async def lifespan(app: FastAPI):
     await store.aclose()
     await container.intent_classifier().aclose()
 
-    shutdown_metrics()
-    shutdown_tracing()
+    shutdown_observability()
 
     container.unwire()
 
 
 def create_app() -> FastAPI:
     """Create FastAPI app, configuring observability for the serving process"""
-    configure_logging(_settings)
-    configure_tracing(_settings)
-    configure_metrics(_settings)
-    instrument(_settings)
+    configure_observability(
+        _settings.observability,
+        version=_settings.app.version,
+        env=_settings.app.env,
+    )
+    instrument_langchain(_settings.observability)
 
     app = FastAPI(
         title=_settings.app.name.upper(),

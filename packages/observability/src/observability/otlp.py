@@ -2,23 +2,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from opentelemetry.sdk.resources import Resource
-
-from src.core.config import ObservabilitySettings, Settings
+from observability.settings import ObservabilitySettings
 
 Signal = Literal["traces", "metrics"]
-
-
-def build_resource(settings: Settings) -> Resource:
-    """Create resource shared by tracer and meter, injecting application metadata"""
-    obs = settings.observability
-    return Resource.create(
-        {
-            "service.name": obs.service_name,
-            "service.version": settings.app.version,
-            "deployment.environment": settings.app.env,
-        }
-    )
 
 
 def build_endpoint(obs: ObservabilitySettings, signal: Signal) -> str:
@@ -46,4 +32,4 @@ def parse_headers(obs: ObservabilitySettings) -> dict[str, str] | None:
     return headers or None
 
 
-__all__ = ["Signal", "build_endpoint", "build_resource", "parse_headers"]
+__all__ = ["build_endpoint", "parse_headers"]

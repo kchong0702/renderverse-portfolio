@@ -18,9 +18,9 @@ from a2a.types import (
     TaskState,
 )
 from google.protobuf.json_format import MessageToDict
+from observability import get_logger
 
 from src.core.config import TaskSettings
-from src.infrastructure import get_logger
 from src.infrastructure.stores import TaskOwners
 
 logger = get_logger(__name__)

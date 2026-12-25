@@ -1,23 +1,9 @@
 import pytest
 from pydantic import ValidationError
 
-from src.core.config import ObservabilitySettings, Settings
+from src.core.config import Settings
 
 pytestmark = pytest.mark.usefixtures("isolate_env")
-
-
-def test_exporters_disabled_by_default():
-    obs = ObservabilitySettings()
-
-    assert obs.tracing_enabled is False
-    assert obs.metrics_enabled is False
-    assert obs.otlp_endpoint is None
-
-
-@pytest.mark.parametrize("signal", ["tracing", "metrics"])
-def test_enabled_signal_requires_endpoint(signal):
-    with pytest.raises(ValidationError, match=f"{signal}_enabled is True"):
-        ObservabilitySettings(**{f"{signal}_enabled": True})
 
 
 def test_env_overrides_toml(monkeypatch):

@@ -4,14 +4,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, override
 
+import observability
 from dotenv import load_dotenv
 from pydantic import (
     BaseModel,
     Field,
-    HttpUrl,
-    SecretStr,
     field_validator,
-    model_validator,
 )
 from pydantic_settings import (
     BaseSettings,
@@ -29,8 +27,6 @@ _DEFAULT_ENV_FILE = _ROOT_PATH / ".env"
 load_dotenv(_DEFAULT_ENV_FILE, override=False)
 
 Env = Literal["dev", "staging", "prod"]
-LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
-LogFormat = Literal["json", "console"]
 
 
 def _split_csv(v: object) -> object:
@@ -83,54 +79,6 @@ class AppSettings(BaseModel):
         return _split_csv(v)
 
 
-class ObservabilitySettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
-
-    service_name: str = _APP_NAME
-    """Application service name"""
-
-    log_level: LogLevel = "INFO"
-    """Application log level"""
-
-    log_format: LogFormat = "json"
-    """Logging format"""
-
-    tracing_enabled: bool = False
-    """Whether to export traces over OTLP
-
-    If enabled, otlp_endpoint must be supplied
-    """
-
-    metrics_enabled: bool = False
-    """Whether to export metrics over OTLP
-
-    If enabled, otlp_endpoint must be supplied
-    """
-
-    metrics_export_interval_ms: int = Field(default=60_000, gt=0)
-    """Interval between metric exports in milliseconds"""
-
-    otlp_endpoint: HttpUrl | None = None
-    """OTLP HTTP base endpoint shared by traces and metrics,
-    e.g. http://localhost:4318"""
-
-    otlp_headers: SecretStr | None = None
-    """OTLP headers as comma separated key=value pairs,
-    ignored when neither tracing nor metrics is enabled"""
-
-    @model_validator(mode="after")
-    def _exporters_require_endpoint(self) -> ObservabilitySettings:
-        for signal, enabled in (
-            ("tracing", self.tracing_enabled),
-            ("metrics", self.metrics_enabled),
-        ):
-            if enabled and self.otlp_endpoint is None:
-                raise ValueError(
-                    f"observability.{signal}_enabled is True but otlp_endpoint is not set"
-                )
-        return self
-
-
 class RendererSettings(BaseModel):
     model_config = {"extra": "forbid", "frozen": True}
 
@@ -178,6 +126,11 @@ class LibreOfficeSettings(BaseModel):
 
     timeout_s: float = Field(default=60, gt=0)
     """Longest one conversion may take"""
+
+
+class ObservabilitySettings(observability.ObservabilitySettings):
+    service_name: str = _APP_NAME
+    """Service name on every log line, trace and metric"""
 
 
 class Settings(BaseSettings):

@@ -12,6 +12,8 @@ COPY apps/ezcareer-harness/pyproject.toml ./apps/ezcareer-harness/
 
 COPY packages/document-schema ./packages/document-schema
 
+COPY packages/observability ./packages/observability
+
 RUN uv sync --frozen --no-dev --package ezcareer-harness
 
 COPY apps/ezcareer-harness ./apps/ezcareer-harness
@@ -28,6 +30,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 COPY --from=ezcareer-harness-build /app/.venv /app/.venv
 
 COPY --from=ezcareer-harness-build /app/packages/document-schema /app/packages/document-schema
+
+COPY --from=ezcareer-harness-build /app/packages/observability /app/packages/observability
 
 COPY --from=ezcareer-harness-build /app/apps/ezcareer-harness /app/apps/ezcareer-harness
 

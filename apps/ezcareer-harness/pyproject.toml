@@ -15,13 +15,12 @@ dependencies = [
     "langchain-anthropic>=1.7.6",
     "langchain-core>=1.7.0",
     "langgraph>=1.2.12",
+    "observability[fastapi,langchain]",
     "openinference-instrumentation-langchain>=0.1.78",
-    "opentelemetry-exporter-otlp-proto-http>=1.45.0",
     "opentelemetry-sdk>=1.45.0",
     "pdfplumber>=0.11.10",
     "pydantic-settings>=2.15.0",
     "python-dotenv>=1.2.4",
-    "structlog>=26.1.0",
     "uvicorn[standard]>=0.54.0",
     "deepagents>=0.7.32",
     "langchain-openai>=1.7.2",
@@ -32,12 +31,12 @@ dependencies = [
     "psycopg[binary,pool]>=3.3.9",
     "sqlalchemy[asyncio]>=2.1.8",
     "pypdfium2>=5.15.1",
-    "opentelemetry-instrumentation-fastapi>=0.66b0",
     "opentelemetry-instrumentation-httpx>=0.66b0",
 ]
 
 [tool.uv.sources]
 document-schema = { workspace = true }
+observability = { workspace = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

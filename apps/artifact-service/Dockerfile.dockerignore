@@ -8,9 +8,11 @@
 !packages/document-renderer
 !apps/artifact-service
 !packages/document-schema
+!packages/observability
 apps/artifact-service/.env
 apps/artifact-service/tests
 packages/document-schema/tests
+packages/observability/tests
 packages/document-renderer/node_modules
 packages/document-renderer/dist
 **/__pycache__

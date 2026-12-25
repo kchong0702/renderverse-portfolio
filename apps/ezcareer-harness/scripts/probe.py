@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import Command
+from observability.logging import configure_logging
 from openinference.instrumentation.langchain import LangChainInstrumentor
 from opentelemetry import trace
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
@@ -156,7 +157,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.config:
         os.environ["EZCAREER_HARNESS_CONFIG"] = str(args.config.resolve())
     os.environ["EZCAREER_HARNESS_STORES"] = "memory"
-    reload_settings()
+    settings = reload_settings()
+    configure_logging(settings.observability, settings.app.env)
     result = asyncio.run(
         probe(WORKFLOWS[args.workflow], json.loads(args.task.read_text()))
     )

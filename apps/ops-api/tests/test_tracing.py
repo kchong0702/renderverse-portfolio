@@ -5,10 +5,8 @@ from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-from pydantic import ValidationError
 
 from src import worker
-from src.core.config import ObservabilitySettings
 from src.core.tracing import current_traceparent, trace_context
 from tests.conftest import PREFIX, a2a_task
 from tests.test_worker import _quick
@@ -111,8 +109,3 @@ async def test_urls_carrying_a_secret_and_health_checks_are_not_traced(client, s
 def test_work_queued_outside_a_trace_starts_its_own():
     assert current_traceparent() is None
     assert not trace.get_current_span(trace_context(None)).get_span_context().is_valid
-
-
-def test_tracing_needs_an_endpoint():
-    with pytest.raises(ValidationError, match="otlp_endpoint is not set"):
-        ObservabilitySettings(tracing_enabled=True)

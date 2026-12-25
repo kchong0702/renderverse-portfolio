@@ -6,6 +6,7 @@ on:
     paths:
       - apps/ezcareer-harness/**
       - packages/document-schema/**
+      - packages/observability/**
       - pyproject.toml
       - uv.lock
       - .github/workflows/build-ezcareer-harness.yml

@@ -5,12 +5,12 @@ from dataclasses import dataclass
 from typing import override
 from uuid import UUID
 
+from observability import get_logger
 from pydantic import BaseModel, ConfigDict, JsonValue, RootModel, ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.clients.ezcareer import ToolRequest
-from src.core.logging import get_logger
 from src.core.runners.models import AgentToolResult
 from src.core.runners.repository import RunRepository
 

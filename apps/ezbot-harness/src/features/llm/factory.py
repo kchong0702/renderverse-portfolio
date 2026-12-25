@@ -7,6 +7,7 @@ from typing import Any, Literal, Protocol
 from langchain.chat_models import init_chat_model
 from langchain_core.language_models import BaseChatModel
 from langchain_openai import ChatOpenAI
+from observability import get_logger
 from pydantic import BaseModel, ConfigDict
 
 from src.core.config import LLMSettings, ModelSettings, Provider
@@ -15,7 +16,6 @@ from src.features.llm.exceptions import (
     ModelConfigError,
     NoModelConfiguredError,
 )
-from src.infrastructure.observability.logging import get_logger
 
 
 class ModelAdapter(Protocol):

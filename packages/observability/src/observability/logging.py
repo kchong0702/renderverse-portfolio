@@ -7,9 +7,7 @@ from typing import Any
 import structlog
 from structlog.types import EventDict, Processor
 
-from src.core.config import ObservabilitySettings, Settings, get_settings
-
-_configured: bool = False
+from observability.settings import ObservabilitySettings
 
 
 def _add_service_context(service_name: str, env: str) -> Processor:
@@ -66,19 +64,9 @@ def _build_renderer(log_format: str) -> Processor:
     return structlog.dev.ConsoleRenderer(colors=True, force_colors=True)
 
 
-def configure_logging(settings: Settings | None = None, *, force: bool = False) -> None:
-    """Configure structlog and stdlib logging.
-
-    Idempotent: a second call without ``force=True`` is a no-op so library
-    code can call this defensively. Pass ``force=True`` to reconfigure.
-    """
-    global _configured
-    if _configured and not force:
-        return
-
-    settings = settings or get_settings()
-    obs = settings.observability
-    shared = _build_shared_processors(obs, settings.app.env)
+def configure_logging(obs: ObservabilitySettings, env: str) -> None:
+    """Send structlog and stdlib logs to stderr in the configured format"""
+    shared = _build_shared_processors(obs, env)
     renderer = _build_renderer(obs.log_format)
 
     structlog.configure(
@@ -109,19 +97,10 @@ def configure_logging(settings: Settings | None = None, *, force: bool = False) 
     root.addHandler(handler)
     root.setLevel(obs.log_level)
 
-    _configured = True
 
-
-def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:
-    """Centralize location to get structlog logger.
-
-    Accessing logger through this function as best practice.
-    This function ensure loggers are configured providing
-    consistent format to application.
-    """
-    if not _configured:
-        configure_logging()
-    return structlog.stdlib.get_logger(name) if name else structlog.stdlib.get_logger()
+def get_logger(name: str) -> structlog.stdlib.BoundLogger:
+    """Get a structlog logger, formatted as configure_logging sets it up"""
+    return structlog.stdlib.get_logger(name)
 
 
 __all__ = ["configure_logging", "get_logger"]

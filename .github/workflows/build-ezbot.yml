@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - apps/ezbot-harness/**
+      - packages/observability/**
       - pyproject.toml
       - uv.lock
       - .github/workflows/build-ezbot.yml

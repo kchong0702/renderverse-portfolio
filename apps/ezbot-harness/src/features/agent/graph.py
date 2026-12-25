@@ -9,6 +9,7 @@ from langchain.agents.middleware import AgentMiddleware, ModelFallbackMiddleware
 from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from observability import get_logger
 
 from src.core.config import IntentSettings
 from src.features.agent.context import EzbotContext
@@ -16,7 +17,6 @@ from src.features.agent.middleware import system_prompt_middleware
 from src.features.agent.state import EzbotState
 from src.features.intent.classifier import IntentClassifier
 from src.features.intent.models import Intent
-from src.infrastructure.observability.logging import get_logger
 
 _logger = get_logger(__name__)
 

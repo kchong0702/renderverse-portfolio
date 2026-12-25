@@ -6,6 +6,7 @@ on:
     paths:
       - apps/ops-api/**
       - packages/document-schema/**
+      - packages/observability/**
       - pyproject.toml
       - uv.lock
       - .github/workflows/build-ops-api.yml

@@ -4,6 +4,7 @@ from datetime import datetime
 from pathlib import PurePath
 from uuid import UUID
 
+from observability import get_logger
 from pydantic import ValidationError
 from sqlalchemy import ColumnElement, and_, exists
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -13,7 +14,6 @@ from src.app.actor import set_actor, user_actor
 from src.app.container import Container
 from src.clients.ezcareer import RunMetadata
 from src.core.exceptions import InvalidInput, ServiceException, ServiceUnavailable
-from src.core.logging import get_logger
 from src.db.queue import Queue, complete, fail
 from src.features.documents import document_service
 from src.features.imports.enums import ImportSource, ImportStatus

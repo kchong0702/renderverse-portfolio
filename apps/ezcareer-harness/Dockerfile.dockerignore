@@ -3,10 +3,12 @@
 !uv.lock
 !apps/ezcareer-harness
 !packages/document-schema
+!packages/observability
 apps/ezcareer-harness/.env
 apps/ezcareer-harness/tests
 apps/ezcareer-harness/scripts
 packages/document-schema/tests
+packages/observability/tests
 **/__pycache__
 **/.pytest_cache
 **/.ruff_cache

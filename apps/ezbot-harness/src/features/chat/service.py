@@ -12,6 +12,7 @@ from langchain_core.messages import (
     ToolMessage,
 )
 from langgraph.graph.state import CompiledStateGraph
+from observability import get_logger
 
 from src.core.config import ChatSettings, StreamSettings
 from src.features.agent.context import EzbotContext
@@ -27,7 +28,6 @@ from src.features.chat.schemas import (
     ResponseIntent,
 )
 from src.features.session.models import Session
-from src.infrastructure.observability.logging import get_logger
 
 _logger = get_logger(__name__)
 

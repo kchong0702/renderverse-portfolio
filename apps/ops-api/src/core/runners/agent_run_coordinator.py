@@ -6,6 +6,7 @@ from contextlib import suppress
 from datetime import timedelta
 from uuid import UUID, uuid4
 
+from observability import get_logger
 from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -13,7 +14,6 @@ from src.adapters.event_streams.run_event_stream.protocol import RunEventStream
 from src.clients.ezcareer import RunMetadata
 from src.core.config import EzcareerSettings
 from src.core.exceptions import Conflict
-from src.core.logging import get_logger
 from src.core.runners.agent_runner import AgentRunner
 from src.core.runners.enums import AgentRunStatus
 from src.core.runners.models import AgentRun

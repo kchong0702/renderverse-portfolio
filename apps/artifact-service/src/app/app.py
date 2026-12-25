@@ -2,18 +2,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from observability import configure_observability, shutdown_observability
+from observability.fastapi import instrument_fastapi
 
 from src.app.routes import router
 from src.core.config import get_settings
 from src.features.render_document.browser import Browser
-from src.infrastructure import (
-    configure_logging,
-    configure_metrics,
-    configure_tracing,
-    shutdown_metrics,
-    shutdown_tracing,
-)
 
 _settings = get_settings()
 
@@ -30,15 +24,16 @@ async def lifespan(app: FastAPI):
     yield
 
     await app.state.browser.close()
-    shutdown_metrics()
-    shutdown_tracing()
+    shutdown_observability()
 
 
 def create_app() -> FastAPI:
     """Create the FastAPI app, configuring observability for the serving process"""
-    configure_logging(_settings)
-    configure_tracing(_settings)
-    configure_metrics(_settings)
+    configure_observability(
+        _settings.observability,
+        version=_settings.app.version,
+        env=_settings.app.env,
+    )
 
     app = FastAPI(
         title=_settings.app.name.upper(),
@@ -62,8 +57,6 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(router, prefix=_settings.app.route_prefix)
-    FastAPIInstrumentor.instrument_app(
-        app, excluded_urls="/health", exclude_spans=["receive", "send"]
-    )
+    instrument_fastapi(app)
 
     return app

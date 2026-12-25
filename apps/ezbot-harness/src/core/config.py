@@ -4,12 +4,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, override
 
+import observability
 from dotenv import load_dotenv
 from pydantic import (
     BaseModel,
     Field,
     HttpUrl,
-    SecretStr,
     field_validator,
     model_validator,
 )
@@ -29,10 +29,6 @@ _DEFAULT_ENV_FILE = _ROOT_PATH / ".env"
 load_dotenv(_DEFAULT_ENV_FILE, override=False)
 
 Env = Literal["dev", "staging", "prod"]
-LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
-LogFormat = Literal["json", "console"]
-
-Instrumentation = Literal["langchain"]
 
 Provider = Literal[
     "groq", "mistralai", "google_genai", "openrouter", "openai_compatible"
@@ -232,102 +228,9 @@ class IntentSettings(BaseModel):
         return self
 
 
-class TraceRedactionSettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
-
-    hide_inputs: bool = False
-    """Hide everything a span received: the input value (replaced with
-    "__REDACTED__"), LLM input messages, prompts, tool definitions and input
-    images"""
-
-    hide_outputs: bool = False
-    """Hide everything a span produced: the output value (replaced with
-    "__REDACTED__"), LLM output messages, choices and output images"""
-
-    hide_input_messages: bool = False
-    """Drop LLM input messages from spans, keeping the span's input value"""
-
-    hide_output_messages: bool = False
-    """Drop LLM output messages from spans, keeping the span's output value"""
-
-    hide_input_text: bool = False
-    """Redact only the text of LLM input messages, keeping roles and message
-    structure"""
-
-    hide_output_text: bool = False
-    """Redact only the text of LLM output messages, keeping roles and message
-    structure"""
-
-    hide_input_images: bool = False
-    """Drop images from LLM input messages"""
-
-    hide_embedding_vectors: bool = False
-    """Redact embedding vectors"""
-
-    hide_embeddings_text: bool = False
-    """Redact the text that was embedded"""
-
-    hide_llm_invocation_parameters: bool = False
-    """Drop LLM invocation parameters, e.g. model name, temperature and max
-    tokens"""
-
-    base64_image_max_length: int = 32_000
-    """Maximum length of a base64 image data URI kept on a span; longer
-    images are redacted"""
-
-
-class ObservabilitySettings(BaseModel):
-    model_config = {"extra": "forbid", "frozen": True}
-
+class ObservabilitySettings(observability.LangChainObservabilitySettings):
     service_name: str = _APP_NAME
-    """Application service name"""
-
-    log_level: LogLevel = "INFO"
-    """Application log level"""
-
-    log_format: LogFormat = "json"
-    """Logging format"""
-
-    tracing_enabled: bool = False
-    """Whether to export traces over OTLP
-
-    If enabled, otlp_endpoint must be supplied
-    """
-
-    metrics_enabled: bool = False
-    """Whether to export metrics over OTLP
-
-    If enabled, otlp_endpoint must be supplied
-    """
-
-    metrics_export_interval_ms: int = Field(default=60_000, gt=0)
-    """Interval between metric exports in milliseconds"""
-
-    otlp_endpoint: HttpUrl | None = None
-    """OTLP HTTP base endpoint shared by traces and metrics,
-    e.g. http://localhost:4318"""
-
-    otlp_headers: SecretStr | None = None
-    """OTLP headers as comma separated key=value pairs,
-    ignored when neither tracing nor metrics is enabled"""
-
-    instrumentations: tuple[Instrumentation, ...] = ()
-    """Open Inference instrument"""
-
-    trace_redaction: TraceRedactionSettings = TraceRedactionSettings()
-    """Trace redaction setting for instrument"""
-
-    @model_validator(mode="after")
-    def _exporters_require_endpoint(self) -> ObservabilitySettings:
-        for signal, enabled in (
-            ("tracing", self.tracing_enabled),
-            ("metrics", self.metrics_enabled),
-        ):
-            if enabled and self.otlp_endpoint is None:
-                raise ValueError(
-                    f"observability.{signal}_enabled is True but otlp_endpoint is not set"
-                )
-        return self
+    """Service name on every log line, trace and metric"""
 
 
 class Settings(BaseSettings):
@@ -386,7 +289,6 @@ def reload_settings() -> Settings:
 __all__ = [
     "AppSettings",
     "ChatSettings",
-    "Instrumentation",
     "IntentSettings",
     "LLMSettings",
     "ModelSettings",
@@ -395,7 +297,6 @@ __all__ = [
     "SessionSettings",
     "Settings",
     "StreamSettings",
-    "TraceRedactionSettings",
     "get_settings",
     "reload_settings",
 ]

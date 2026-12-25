@@ -7,13 +7,13 @@ from pathlib import Path
 from typing import Annotated, Literal, override
 from urllib.parse import urlsplit
 
+import observability
 from cryptography.fernet import Fernet
 from dotenv import load_dotenv
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    HttpUrl,
     SecretStr,
     field_validator,
     model_validator,
@@ -35,8 +35,6 @@ _DEFAULT_ENV_FILE = _ROOT_PATH / ".env"
 load_dotenv(_DEFAULT_ENV_FILE, override=False)
 
 Env = Literal["dev", "staging", "prod"]
-LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
-LogFormat = Literal["json", "console"]
 
 
 def _split_csv(v: object) -> object:
@@ -569,36 +567,9 @@ class PortfolioSettings(BaseModel):
     """Where the portfolio site is served; empty when there is none"""
 
 
-class ObservabilitySettings(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid", frozen=True, use_attribute_docstrings=True
-    )
-
+class ObservabilitySettings(observability.ObservabilitySettings):
     service_name: str = _APP_NAME
-    """Service name every log line is tagged with"""
-
-    log_level: LogLevel = "INFO"
-    """Application log level"""
-
-    log_format: LogFormat = "json"
-    """Logging format"""
-
-    tracing_enabled: bool = False
-    """Whether to export traces over OTLP
-
-    If enabled, otlp_endpoint must be supplied
-    """
-
-    otlp_endpoint: HttpUrl | None = None
-    """OTLP HTTP base endpoint, e.g. http://localhost:4318"""
-
-    @model_validator(mode="after")
-    def _tracing_requires_endpoint(self) -> ObservabilitySettings:
-        if self.tracing_enabled and self.otlp_endpoint is None:
-            raise ValueError(
-                "observability.tracing_enabled is True but otlp_endpoint is not set"
-            )
-        return self
+    """Service name on every log line, trace and metric"""
 
 
 class Settings(BaseSettings):

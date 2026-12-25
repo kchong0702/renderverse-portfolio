@@ -1,6 +1,6 @@
 import json
 import os
-from collections.abc import Callable, Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any, override
 
 import pytest
@@ -8,58 +8,16 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.utils.function_calling import convert_to_openai_tool
+from openinference.instrumentation.langchain import LangChainInstrumentor
 from opentelemetry import trace
-from opentelemetry.metrics import _internal as metrics_api
-from opentelemetry.sdk.metrics.export import (
-    MetricExporter,
-    MetricExportResult,
-    MetricsData,
-)
-from opentelemetry.sdk.trace import ReadableSpan
-from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.util._once import Once
 from pydantic import Field
 
 from src.agents import register_harness_profiles
-from src.core.config import Settings, get_settings
-from src.infrastructure.observability import instrumentation, metrics, tracing
-
-
-class FakeSpanExporter(SpanExporter):
-    def __init__(self, **kwargs: Any) -> None:
-        self.kwargs = kwargs
-        self.spans: list[ReadableSpan] = []
-
-    @override
-    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
-        self.spans.extend(spans)
-        return SpanExportResult.SUCCESS
-
-    @override
-    def shutdown(self) -> None:
-        pass
-
-
-class FakeMetricExporter(MetricExporter):
-    def __init__(self, **kwargs: Any) -> None:
-        super().__init__()
-        self.kwargs = kwargs
-        self.batches: list[MetricsData] = []
-
-    @override
-    def export(
-        self, metrics_data: MetricsData, timeout_millis: float = 10_000, **kwargs: Any
-    ) -> MetricExportResult:
-        self.batches.append(metrics_data)
-        return MetricExportResult.SUCCESS
-
-    @override
-    def force_flush(self, timeout_millis: float = 10_000) -> bool:
-        return True
-
-    @override
-    def shutdown(self, timeout_millis: float = 30_000, **kwargs: Any) -> None:
-        pass
+from src.core.config import get_settings
 
 
 class ScriptedChatModel(BaseChatModel):
@@ -125,53 +83,19 @@ def isolate_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _reset_observability():
+def _reset_tracing() -> Iterator[None]:
     yield
-    instrumentation.uninstrument()
-    tracing.shutdown_tracing()
-    metrics.shutdown_metrics()
-    tracing._configured = False
-    metrics._configured = False
     trace._TRACER_PROVIDER = None
     trace._TRACER_PROVIDER_SET_ONCE = Once()
-    metrics_api._METER_PROVIDER = None
-    metrics_api._METER_PROVIDER_SET_ONCE = Once()
 
 
 @pytest.fixture
-def make_settings() -> Callable[..., Settings]:
-    """Settings from config.toml with explicit observability overrides, ignoring .env"""
-
-    def factory(**observability: Any) -> Settings:
-        defaults = {
-            "tracing_enabled": False,
-            "metrics_enabled": False,
-            "instrumentations": [],
-        }
-        return Settings(_env_file=None, observability={**defaults, **observability})
-
-    return factory
-
-
-@pytest.fixture
-def span_exporters(monkeypatch: pytest.MonkeyPatch) -> list[FakeSpanExporter]:
-    created: list[FakeSpanExporter] = []
-
-    def factory(**kwargs: Any) -> FakeSpanExporter:
-        created.append(FakeSpanExporter(**kwargs))
-        return created[-1]
-
-    monkeypatch.setattr(tracing, "OTLPSpanExporter", factory)
-    return created
-
-
-@pytest.fixture
-def metric_exporters(monkeypatch: pytest.MonkeyPatch) -> list[FakeMetricExporter]:
-    created: list[FakeMetricExporter] = []
-
-    def factory(**kwargs: Any) -> FakeMetricExporter:
-        created.append(FakeMetricExporter(**kwargs))
-        return created[-1]
-
-    monkeypatch.setattr(metrics, "OTLPMetricExporter", factory)
-    return created
+def spans() -> Iterator[InMemorySpanExporter]:
+    """The spans that requests, LangChain and LangGraph record during the test"""
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    trace.set_tracer_provider(provider)
+    LangChainInstrumentor().instrument()
+    yield exporter
+    LangChainInstrumentor().uninstrument()

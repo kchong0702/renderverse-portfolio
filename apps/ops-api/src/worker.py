@@ -5,12 +5,16 @@ from contextlib import suppress
 from datetime import timedelta
 from uuid import UUID
 
+from observability import (
+    configure_observability,
+    get_logger,
+    shutdown_observability,
+)
 from opentelemetry import trace
 
 from src.app.container import Container
 from src.core.config import get_settings
-from src.core.logging import configure_logging, get_logger
-from src.core.tracing import configure_tracing, shutdown_tracing, trace_context
+from src.core.tracing import trace_context
 from src.db import models  # noqa: F401
 from src.db.queue import Claimable, Queue, claim, fail_lapsed, heartbeat, release
 from src.features.imports.processing import IMPORTS, process_import
@@ -148,8 +152,9 @@ async def tick(container: Container, stop: asyncio.Event) -> None:
 async def main() -> None:
     """Run the worker's claim loop and its tick until SIGINT or SIGTERM"""
     settings = get_settings()
-    configure_logging(settings)
-    configure_tracing(settings)
+    configure_observability(
+        settings.observability, version=settings.app.version, env=settings.app.env
+    )
     container = Container()
     stop = asyncio.Event()
     for signum in (signal.SIGINT, signal.SIGTERM):
@@ -163,7 +168,7 @@ async def main() -> None:
         await container.google().aclose()
         await container.job_source().aclose()
         await container.engine().dispose()
-        shutdown_tracing()
+        shutdown_observability()
     logger.info("worker_stopped")
 
 

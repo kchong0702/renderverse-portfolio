@@ -1,9 +1,12 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from observability import configure_observability, shutdown_observability
+from observability.fastapi import instrument_fastapi
+from observability.langchain import instrument_langchain
 from pydantic import BaseModel, ConfigDict
 
 from src.agents import register_harness_profiles
@@ -11,14 +14,6 @@ from src.app.a2a import add_executable_routes
 from src.app.container import Container
 from src.app.threads import router as threads_router
 from src.core.config import Family, get_settings
-from src.infrastructure import (
-    configure_logging,
-    configure_metrics,
-    configure_tracing,
-    instrument,
-    shutdown_metrics,
-    shutdown_tracing,
-)
 from src.infrastructure.stores import setup_postgres
 
 _settings = get_settings()
@@ -65,10 +60,15 @@ def create_app(container: Container | None = None) -> FastAPI:
     tests pass a container with overridden providers"""
     container = container or Container()
     settings = container.settings()
-    configure_logging(_settings)
-    configure_tracing(_settings)
-    configure_metrics(_settings)
-    instrument(_settings)
+    configure_observability(
+        _settings.observability,
+        version=_settings.app.version,
+        env=_settings.app.env,
+    )
+    logging.getLogger("a2a.server.routes.jsonrpc_dispatcher").addFilter(
+        lambda record: record.msg != "Request body: %s"
+    )
+    instrument_langchain(_settings.observability)
     register_harness_profiles(_settings.harness_profiles)
 
     @asynccontextmanager
@@ -99,8 +99,7 @@ def create_app(container: Container | None = None) -> FastAPI:
         if settings.stores == "postgres":
             await container.pool().close()
             await container.engine().dispose()
-        shutdown_metrics()
-        shutdown_tracing()
+        shutdown_observability()
 
     app = FastAPI(
         title=_settings.app.name.upper(),
@@ -137,8 +136,6 @@ def create_app(container: Container | None = None) -> FastAPI:
         container.thread_lock(),
         _settings.app,
     )
-    FastAPIInstrumentor.instrument_app(
-        app, excluded_urls="/health", exclude_spans=["receive", "send"]
-    )
+    instrument_fastapi(app)
 
     return app

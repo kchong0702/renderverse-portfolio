@@ -2,8 +2,10 @@
 !pyproject.toml
 !uv.lock
 !apps/ezbot-harness
+!packages/observability
 apps/ezbot-harness/.env
 apps/ezbot-harness/tests
+packages/observability/tests
 **/__pycache__
 **/.pytest_cache
 **/.ruff_cache
