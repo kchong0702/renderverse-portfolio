@@ -18,12 +18,12 @@ from src.app.container.import_document import ImportDocumentContainer
 from src.app.container.job_analyst import JobAnalystContainer
 from src.app.container.productivity_assistant import ProductivityAssistantContainer
 from src.core.config import get_settings
+from src.db import create_engine
 from src.infrastructure.stores import (
     MemoryTaskOwners,
     MemoryThreadLock,
     PostgresTaskOwners,
     PostgresThreadLock,
-    create_engine,
     create_pool,
 )
 

@@ -9,8 +9,8 @@ from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.core.config import DatabaseSettings
-from src.infrastructure.stores import Base, PostgresTaskOwners, create_engine
-from src.infrastructure.stores.models import TaskOwner
+from src.db import Base, TaskOwner, create_engine
+from src.infrastructure.stores import PostgresTaskOwners
 
 DATABASE_URL = os.environ.get("EZCAREER_HARNESS_TEST_DATABASE_URL", "")
 

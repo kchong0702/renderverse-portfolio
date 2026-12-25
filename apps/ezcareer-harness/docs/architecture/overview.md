@@ -13,7 +13,8 @@ ezcareer-harness serves career agents and workflows over A2A. Ops (ops-api and o
 | `src/tools`          | Tools that more than one agent uses, such as `read_profile_facts` and `clarify`                                                                                                                                 |
 | `src/clients`        | Clients of other services, and the LLM providers                                                                                                                                                                |
 | `src/shared`         | Types and helpers that several layers use, such as the profile, job postings and checks                                                                                                                         |
-| `src/infrastructure` | The stores: the Postgres engine and pool, the `task_owners` table and the thread lock                                                                                                                           |
+| `src/db`             | The harness's own database code: the ORM `Base` and models, which the migrations read, and the SQLAlchemy engine                                                                                                |
+| `src/infrastructure` | What LangGraph and A2A keep in Postgres: the checkpointer's pool, their tables' setup, the task owners and the thread lock                                                                                      |
 
 Logging, tracing and metrics come from the shared `packages/observability`.
 

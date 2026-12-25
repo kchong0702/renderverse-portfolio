@@ -6,7 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 from src.core.config import get_settings
-from src.infrastructure.stores import Base, create_engine
+from src.db import Base, create_engine
 
 config = context.config
 

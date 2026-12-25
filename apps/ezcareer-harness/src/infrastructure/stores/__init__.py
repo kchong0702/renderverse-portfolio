@@ -1,6 +1,4 @@
-from src.infrastructure.stores.models import Base
 from src.infrastructure.stores.postgres import (
-    create_engine,
     create_pool,
     setup_postgres,
 )
@@ -16,14 +14,12 @@ from src.infrastructure.stores.thread_lock import (
 )
 
 __all__ = [
-    "Base",
     "MemoryTaskOwners",
     "MemoryThreadLock",
     "PostgresTaskOwners",
     "PostgresThreadLock",
     "TaskOwners",
     "ThreadLock",
-    "create_engine",
     "create_pool",
     "setup_postgres",
 ]

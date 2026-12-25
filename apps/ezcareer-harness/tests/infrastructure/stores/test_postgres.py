@@ -5,7 +5,8 @@ from pydantic import SecretStr
 from sqlalchemy import text
 
 from src.core.config import DatabaseSettings
-from src.infrastructure.stores import create_engine, create_pool
+from src.db import create_engine
+from src.infrastructure.stores import create_pool
 
 DATABASE_URL = os.environ.get("EZCAREER_HARNESS_TEST_DATABASE_URL", "")
 

@@ -8,7 +8,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
-from src.infrastructure.stores.models import TaskOwner
+from src.db import TaskOwner
 
 
 class TaskOwners(ABC):
