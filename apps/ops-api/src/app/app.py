@@ -17,10 +17,6 @@ from src.core.exceptions import ServiceException
 from src.core.logging import configure_logging
 from src.core.tracing import configure_tracing, shutdown_tracing
 
-_UNTRACED_URLS = "/health,/callback,/files/"
-"""Health checks, and the OAuth callbacks and file downloads whose URLs carry a sign-in
-code or a signature"""
-
 
 def _origin(url: str) -> str:
     parts = urlsplit(url)
@@ -107,7 +103,9 @@ def create_app(container: Container | None = None) -> FastAPI:
     )
 
     FastAPIInstrumentor.instrument_app(
-        app, excluded_urls=_UNTRACED_URLS, exclude_spans=["receive", "send"]
+        app,
+        excluded_urls="/health,/callback,/files/",
+        exclude_spans=["receive", "send"],
     )
 
     return app
