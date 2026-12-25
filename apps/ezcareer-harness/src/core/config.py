@@ -303,7 +303,9 @@ class DatabaseSettings(BaseModel):
         extra="forbid", frozen=True, use_attribute_docstrings=True
     )
 
-    url: SecretStr = SecretStr("postgresql+psycopg://ops:ops@localhost:5432/ops")
+    url: SecretStr = SecretStr(
+        "postgresql+psycopg://renderverse:renderverse@localhost:5432/renderverse"
+    )
     """SQLAlchemy async URL on psycopg of the Postgres server ops-api shares"""
 
     schema_name: str = Field(default="ezcareer", pattern=r"^[a-z_][a-z0-9_]*$")
