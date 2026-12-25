@@ -8,7 +8,8 @@
     "uv": [
       "{workspaceRoot}/pyproject.toml",
       "{workspaceRoot}/uv.lock",
-      "{workspaceRoot}/.python-version"
+      "{workspaceRoot}/.python-version",
+      "{workspaceRoot}/packages/*/src/**/*.py"
     ]
   },
   "targetDefaults": {
