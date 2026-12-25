@@ -13,7 +13,8 @@ ezcareer-harness serves career agents and workflows over A2A. Ops (ops-api and o
 | `src/tools`          | Tools that more than one agent uses, such as `read_profile_facts` and `clarify`                                                                                                                                 |
 | `src/clients`        | Clients of other services, and the LLM providers                                                                                                                                                                |
 | `src/shared`         | Types and helpers that several layers use, such as the profile, job postings and checks                                                                                                                         |
-| `src/infrastructure` | The stores: the Postgres engine and pool, the `task_owners` table and the thread lock                                                                                                                           |
+| `src/db`             | The harness's own database code: the ORM `Base` and models, which the migrations read, and the SQLAlchemy engine                                                                                                |
+| `src/infrastructure` | What LangGraph and A2A keep in Postgres: the checkpointer's pool, their tables' setup, the task owners and the thread lock                                                                                      |
 
 Logging, tracing and metrics come from the shared `packages/observability`.
 
@@ -282,11 +283,11 @@ sequenceDiagram
 | ---------------- | ----------------------------------------------------------------------------------------------- | ------------------- |
 | A2A tasks        | a2a cluster mode: `VersionedDatabaseTaskStore` (tables `tasks`, `task_versions`, `task_events`) | `InMemoryTaskStore` |
 | A2A event stream | `DatabaseTaskEventStream`, which polls `task_events`                                            | none (one process)  |
-| Task owners      | `PostgresTaskOwners` on the `task_owners` table                                                 | `MemoryTaskOwners`  |
+| Task owners      | `PostgresTaskOwners` on the `TaskOwner` model                                                   | `MemoryTaskOwners`  |
 | Thread lock      | `PostgresThreadLock`, a session advisory lock per thread                                        | `MemoryThreadLock`  |
 | Checkpoints      | LangGraph `AsyncPostgresSaver`                                                                  | `InMemorySaver`     |
 
-The A2A stores and the task owners share one SQLAlchemy engine, and the thread lock opens unpooled connections to the same database. The LangGraph saver has one psycopg pool. `task_owners` is the harness's only own table: its Alembic migrations in `migrations/` create it, with their version table in the same schema. At startup the app creates the schema when missing, creates the A2A tables, opens the pool and runs the LangGraph saver's `setup()` migrations. It does not run Alembic: run `migrate` first (see [Getting started](../development/getting-started.md)).
+The A2A stores and the task owners share one SQLAlchemy engine, and the thread lock opens unpooled connections to the same database. The LangGraph saver has one psycopg pool. `task_owners` is the harness's only own table, the SQLAlchemy ORM model `TaskOwner`: its Alembic migrations in `migrations/` create it, with their version table in the same schema. At startup the app creates the schema when missing, creates the A2A tables, opens the pool and runs the LangGraph saver's `setup()` migrations. It does not run Alembic: run `migrate` first (see [Getting started](../development/getting-started.md)).
 
 - **Checkpoints per thread.** An agent keeps one checkpoint thread per A2A context for as long as the conversation lasts (see [Conversations](#conversations)). The executor tags each checkpoint with the A2A task that wrote it, `task_id` in its metadata. A workflow keeps one checkpoint thread per A2A task, keyed by the task id, which the executor deletes once the task completes, fails or is cancelled, or its run raises an unexpected error.
 - **Checkpoint types.** Both savers read checkpoints with a `JsonPlusSerializer` whose `allowed_msgpack_modules` lists every Pydantic model and enum of the harness (`src`) and `document_schema`. Those and LangGraph's own safe types are rebuilt. Any other type comes back as its plain data and is logged as blocked, as it will be by default in a later LangGraph, so threads that last a conversation's life stay readable across upgrades.

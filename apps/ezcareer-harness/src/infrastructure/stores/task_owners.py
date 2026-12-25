@@ -4,38 +4,11 @@ from datetime import UTC, datetime, timedelta
 from typing import override
 from uuid import uuid4
 
-from sqlalchemy import (
-    Column,
-    DateTime,
-    Index,
-    MetaData,
-    Table,
-    Text,
-    delete,
-    func,
-    select,
-    update,
-)
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
-metadata = MetaData()
-"""The harness's own tables, which its Alembic migrations create"""
-
-task_owners = Table(
-    "task_owners",
-    metadata,
-    Column("task_id", Text, primary_key=True),
-    Column("owner", Text, nullable=False),
-    Column(
-        "heartbeat_at",
-        DateTime(timezone=True),
-        nullable=False,
-        server_default=func.now(),
-    ),
-    Index("ix_task_owners_heartbeat", "heartbeat_at"),
-)
-"""Which process runs each running A2A task, and when it last said it is alive"""
+from src.db import TaskOwner
 
 
 class TaskOwners(ABC):
@@ -79,18 +52,18 @@ class PostgresTaskOwners(TaskOwners):
     def __init__(self, engine: AsyncEngine) -> None:
         """Task owners in the task_owners table, by the database's clock"""
         super().__init__()
-        self.engine = engine
-        """The engine on the harness's schema that holds task_owners"""
+        self.sessions = async_sessionmaker(engine)
+        """Opens sessions on the harness's schema, which holds task_owners"""
 
     @override
     async def claim(self, task_id: str) -> None:
         """Upserts the task's row with this process as owner"""
-        async with self.engine.begin() as connection:
-            await connection.execute(
-                insert(task_owners)
+        async with self.sessions.begin() as session:
+            await session.execute(
+                insert(TaskOwner)
                 .values(task_id=task_id, owner=self.owner_id)
                 .on_conflict_do_update(
-                    index_elements=[task_owners.c.task_id],
+                    index_elements=[TaskOwner.task_id],
                     set_={"owner": self.owner_id, "heartbeat_at": func.now()},
                 )
             )
@@ -98,32 +71,32 @@ class PostgresTaskOwners(TaskOwners):
     @override
     async def unclaim(self, task_id: str) -> None:
         """Deletes the task's row where this process is the owner"""
-        async with self.engine.begin() as connection:
-            await connection.execute(
-                delete(task_owners).where(
-                    task_owners.c.task_id == task_id,
-                    task_owners.c.owner == self.owner_id,
+        async with self.sessions.begin() as session:
+            await session.execute(
+                delete(TaskOwner).where(
+                    TaskOwner.task_id == task_id,
+                    TaskOwner.owner == self.owner_id,
                 )
             )
 
     @override
     async def owns(self, task_id: str) -> bool:
         """Whether the task's row names this process"""
-        async with self.engine.connect() as connection:
-            owner = await connection.scalar(
-                select(task_owners.c.owner).where(task_owners.c.task_id == task_id)
+        async with self.sessions() as session:
+            owner = await session.scalar(
+                select(TaskOwner.owner).where(TaskOwner.task_id == task_id)
             )
             return owner == self.owner_id
 
     @override
     async def heartbeat(self) -> set[str]:
         """Sets heartbeat_at to now on every row this process owns, in one statement"""
-        async with self.engine.begin() as connection:
-            rows = await connection.execute(
-                update(task_owners)
-                .where(task_owners.c.owner == self.owner_id)
+        async with self.sessions.begin() as session:
+            rows = await session.execute(
+                update(TaskOwner)
+                .where(TaskOwner.owner == self.owner_id)
                 .values(heartbeat_at=func.now())
-                .returning(task_owners.c.task_id)
+                .returning(TaskOwner.task_id)
             )
             return set(rows.scalars())
 
@@ -131,43 +104,43 @@ class PostgresTaskOwners(TaskOwners):
     async def take_over_dead(self, dead_after_seconds: float) -> list[str]:
         """Moves every row whose heartbeat is too old to this process, in one
         statement, so only one of two racing sweepers wins each row"""
-        async with self.engine.begin() as connection:
-            rows = await connection.execute(
-                update(task_owners)
+        async with self.sessions.begin() as session:
+            rows = await session.execute(
+                update(TaskOwner)
                 .where(
-                    task_owners.c.owner != self.owner_id,
-                    task_owners.c.heartbeat_at
+                    TaskOwner.owner != self.owner_id,
+                    TaskOwner.heartbeat_at
                     < func.now() - timedelta(seconds=dead_after_seconds),
                 )
                 .values(owner=self.owner_id, heartbeat_at=func.now())
-                .returning(task_owners.c.task_id)
+                .returning(TaskOwner.task_id)
             )
             return list(rows.scalars())
 
     @override
     async def take_over_unowned(self, task_id: str, dead_after_seconds: float) -> bool:
         """Inserts the task's row, or takes it over when its heartbeat is too old"""
-        async with self.engine.begin() as connection:
-            rows = await connection.execute(
-                insert(task_owners)
+        async with self.sessions.begin() as session:
+            rows = await session.execute(
+                insert(TaskOwner)
                 .values(task_id=task_id, owner=self.owner_id)
                 .on_conflict_do_update(
-                    index_elements=[task_owners.c.task_id],
+                    index_elements=[TaskOwner.task_id],
                     set_={"owner": self.owner_id, "heartbeat_at": func.now()},
-                    where=task_owners.c.heartbeat_at
+                    where=TaskOwner.heartbeat_at
                     < func.now() - timedelta(seconds=dead_after_seconds),
                 )
-                .returning(task_owners.c.task_id)
+                .returning(TaskOwner.task_id)
             )
             return rows.first() is not None
 
     @override
     async def hand_over_all(self) -> None:
         """Backdates this process's heartbeats by an hour"""
-        async with self.engine.begin() as connection:
-            await connection.execute(
-                update(task_owners)
-                .where(task_owners.c.owner == self.owner_id)
+        async with self.sessions.begin() as session:
+            await session.execute(
+                update(TaskOwner)
+                .where(TaskOwner.owner == self.owner_id)
                 .values(heartbeat_at=func.now() - timedelta(hours=1))
             )
 

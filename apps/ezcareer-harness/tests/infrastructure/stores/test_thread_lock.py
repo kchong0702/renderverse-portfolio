@@ -9,7 +9,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.core.config import DatabaseSettings
-from src.infrastructure.stores import PostgresThreadLock, create_engine
+from src.db import create_engine
+from src.infrastructure.stores import PostgresThreadLock
 
 DATABASE_URL = os.environ.get("EZCAREER_HARNESS_TEST_DATABASE_URL", "")
 
