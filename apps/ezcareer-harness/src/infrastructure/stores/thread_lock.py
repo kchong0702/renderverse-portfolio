@@ -1,7 +1,7 @@
 import asyncio
 import time
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from typing import override
 
@@ -43,7 +43,7 @@ class PostgresThreadLock(ThreadLock):
 
     @override
     @asynccontextmanager
-    async def hold(self, thread_id: str, wait: bool = True) -> AsyncIterator[bool]:
+    async def hold(self, thread_id: str, wait: bool = True) -> AsyncGenerator[bool]:
         """Holds a session advisory lock on the thread on a connection of its own,
         trying again until wait_seconds pass"""
         async with self.locks.connect() as connection:
@@ -76,7 +76,7 @@ class MemoryThreadLock(ThreadLock):
 
     @override
     @asynccontextmanager
-    async def hold(self, thread_id: str, wait: bool = True) -> AsyncIterator[bool]:
+    async def hold(self, thread_id: str, wait: bool = True) -> AsyncGenerator[bool]:
         """Adds the thread to the held set once no run holds it, trying again until
         wait_seconds pass, and removes it on close"""
         deadline = time.monotonic() + (self.wait_seconds if wait else 0)
