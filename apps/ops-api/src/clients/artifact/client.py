@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import httpx2
 from document_schema import AnyDocument, DocumentKind, TemplateSpec
+from opentelemetry.instrumentation.httpx import HTTPX2ClientInstrumentor
 
 from src.clients.artifact.schemas import Render
 from src.core.config import ArtifactSettings
@@ -20,6 +21,7 @@ class ArtifactClient:
             timeout=settings.timeout_seconds,
             transport=transport,
         )
+        HTTPX2ClientInstrumentor.instrument_client(self._http)
 
     async def templates(self, kind: DocumentKind) -> list[TemplateSpec]:
         """The templates artifact-service can print a document of this kind with"""

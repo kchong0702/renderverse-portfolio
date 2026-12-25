@@ -1,7 +1,9 @@
 import pytest
+from fastapi.testclient import TestClient
 from opentelemetry import metrics as metrics_api
 from opentelemetry import trace as trace_api
 
+from src.app.app import create_app
 from src.core.config import ObservabilitySettings
 from src.infrastructure.observability import metrics, tracing
 from src.infrastructure.observability.otlp import build_endpoint, parse_headers
@@ -9,6 +11,8 @@ from src.infrastructure.observability.otlp import build_endpoint, parse_headers
 pytestmark = pytest.mark.usefixtures("isolate_env")
 
 ENDPOINT = "http://collector:4318"
+TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
+TRACEPARENT = f"00-{TRACE_ID}-b7ad6b7169203331-01"
 
 
 @pytest.mark.parametrize(
@@ -106,3 +110,21 @@ def test_metrics_exports_on_shutdown(make_settings, metric_exporters):
     resource, metric = exported["artifact-service.test.requests"]
     assert sum(point.value for point in metric.data.data_points) == 3
     assert resource.attributes["service.name"] == "artifact-service"
+
+
+def test_a_request_joins_the_callers_trace(make_settings, span_exporters):
+    tracing.configure_tracing(
+        make_settings(tracing_enabled=True, otlp_endpoint=ENDPOINT)
+    )
+    client = TestClient(create_app())
+
+    client.get("/artifact-service/health")
+    client.get(
+        "/artifact-service/v1/templates?kind=resume",
+        headers={"traceparent": TRACEPARENT},
+    )
+    tracing.shutdown_tracing()
+
+    [exporter] = span_exporters
+    [span] = exporter.spans
+    assert trace_api.format_trace_id(span.context.trace_id) == TRACE_ID

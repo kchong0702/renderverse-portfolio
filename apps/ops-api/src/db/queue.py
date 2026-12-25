@@ -7,6 +7,7 @@ from enum import StrEnum
 from typing import Protocol
 from uuid import UUID, uuid4
 
+from opentelemetry import trace
 from sqlalchemy import ColumnElement, and_, or_, select, true, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -48,6 +49,9 @@ class Claimable(Protocol):
 
     created_at: Mapped[datetime]
     """When it was queued"""
+
+    traceparent: Mapped[str | None]
+    """The trace of the request that queued it; None when no request did"""
 
 
 @dataclass(frozen=True)
@@ -207,7 +211,9 @@ async def fail[R: Claimable](
     retry: bool,
 ) -> R | None:
     """Queue a row still running under the claim again after a backoff when retry is
-    set and attempts are left, else fail it; None when the claim was lost"""
+    set and attempts are left, else fail it, marking the current span failed; None when
+    the claim was lost"""
+    trace.get_current_span().set_status(trace.StatusCode.ERROR, error)
     model = queue.model
     row = await session.scalar(
         select(model)

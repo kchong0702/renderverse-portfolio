@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from starlette.middleware.sessions import SessionMiddleware
 
 from src.app.container import Container
@@ -14,6 +15,11 @@ from src.core.auth.csrf import CSRFMiddleware
 from src.core.config import Settings, get_settings
 from src.core.exceptions import ServiceException
 from src.core.logging import configure_logging
+from src.core.tracing import configure_tracing, shutdown_tracing
+
+_UNTRACED_URLS = "/health,/callback,/files/"
+"""Health checks, and the OAuth callbacks and file downloads whose URLs carry a sign-in
+code or a signature"""
 
 
 def _origin(url: str) -> str:
@@ -54,6 +60,7 @@ def create_app(container: Container | None = None) -> FastAPI:
     """Create the FastAPI app; tests pass a container with overridden providers"""
     settings = get_settings()
     configure_logging(settings)
+    configure_tracing(settings)
     container = container or Container()
 
     @asynccontextmanager
@@ -67,6 +74,7 @@ def create_app(container: Container | None = None) -> FastAPI:
         await container.ezcareer().aclose()
         await container.google().aclose()
         await container.job_source().aclose()
+        shutdown_tracing()
 
     app = FastAPI(
         title=settings.app.name.upper(),
@@ -96,6 +104,10 @@ def create_app(container: Container | None = None) -> FastAPI:
         path=f"{settings.app.route_prefix}/health",
         endpoint=health_check,
         methods=["GET"],
+    )
+
+    FastAPIInstrumentor.instrument_app(
+        app, excluded_urls=_UNTRACED_URLS, exclude_spans=["receive", "send"]
     )
 
     return app

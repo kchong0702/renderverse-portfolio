@@ -3,6 +3,7 @@ from __future__ import annotations
 from urllib.parse import urlsplit
 
 import httpx2
+from opentelemetry.instrumentation.httpx import HTTPX2ClientInstrumentor
 from pydantic import ValidationError
 from tenacity import (
     AsyncRetrying,
@@ -50,6 +51,8 @@ class JSearchClient:
             timeout=settings.timeout_seconds, transport=transport
         )
         """The HTTP client every search goes through"""
+
+        HTTPX2ClientInstrumentor.instrument_client(self._http)
 
     async def _page(
         self, api_key: str, params: dict[str, str | int | bool]

@@ -5,9 +5,12 @@ from contextlib import suppress
 from datetime import timedelta
 from uuid import UUID
 
+from opentelemetry import trace
+
 from src.app.container import Container
 from src.core.config import get_settings
 from src.core.logging import configure_logging, get_logger
+from src.core.tracing import configure_tracing, shutdown_tracing, trace_context
 from src.db import models  # noqa: F401
 from src.db.queue import Claimable, Queue, claim, fail_lapsed, heartbeat, release
 from src.features.imports.processing import IMPORTS, process_import
@@ -18,6 +21,7 @@ from src.features.jobs.processing import (
 )
 
 logger = get_logger(__name__)
+tracer = trace.get_tracer(__name__)
 
 QUEUES = ((IMPORTS, process_import), (JOB_RUNS, process_job_run))
 """Each queue the worker claims from, with what processes a claimed row"""
@@ -93,9 +97,15 @@ async def _work(container: Container, stop: asyncio.Event, first: int) -> bool:
             logger.info(
                 "claimed", table=table, id=str(claimed.id), attempt=claimed.attempts
             )
-            await _process(
-                container, queue, process, claimed.id, claimed.claim_token, stop
-            )
+            with tracer.start_as_current_span(
+                f"process {table}",
+                context=trace_context(claimed.traceparent),
+                kind=trace.SpanKind.CONSUMER,
+                attributes={"id": str(claimed.id), "attempt": claimed.attempts},
+            ):
+                await _process(
+                    container, queue, process, claimed.id, claimed.claim_token, stop
+                )
             return True
     return False
 
@@ -139,6 +149,7 @@ async def main() -> None:
     """Run the worker's claim loop and its tick until SIGINT or SIGTERM"""
     settings = get_settings()
     configure_logging(settings)
+    configure_tracing(settings)
     container = Container()
     stop = asyncio.Event()
     for signum in (signal.SIGINT, signal.SIGTERM):
@@ -152,6 +163,7 @@ async def main() -> None:
         await container.google().aclose()
         await container.job_source().aclose()
         await container.engine().dispose()
+        shutdown_tracing()
     logger.info("worker_stopped")
 
 

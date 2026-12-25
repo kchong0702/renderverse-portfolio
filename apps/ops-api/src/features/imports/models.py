@@ -16,6 +16,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from src.core.tracing import current_traceparent
 from src.db.base import Base, EnumString, PydanticJson, utcnow
 from src.db.mixins import AuditMixin, IdMixin, UserScopedMixin
 from src.features.imports.enums import ImportSource, ImportStatus
@@ -123,6 +124,11 @@ class Import(IdMixin, UserScopedMixin, AuditMixin, Base):
         DateTime(timezone=True), default=None
     )
     """When it was done, failed or abandoned"""
+
+    traceparent: Mapped[str | None] = mapped_column(
+        String(55), default=current_traceparent
+    )
+    """The trace of the request that queued it; None when no request did"""
 
 
 __all__ = ["File", "Import"]

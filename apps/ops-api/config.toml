@@ -115,5 +115,7 @@ service_name = "ops-api"
 log_level = "INFO"
 log_format = "console"
 
+tracing_enabled = false
+
 [portfolio]
 site_url = ""

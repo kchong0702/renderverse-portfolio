@@ -32,6 +32,8 @@ dependencies = [
     "psycopg[binary,pool]>=3.3.9",
     "sqlalchemy[asyncio]>=2.1.8",
     "pypdfium2>=5.15.1",
+    "opentelemetry-instrumentation-fastapi>=0.66b0",
+    "opentelemetry-instrumentation-httpx>=0.66b0",
 ]
 
 [tool.uv.sources]

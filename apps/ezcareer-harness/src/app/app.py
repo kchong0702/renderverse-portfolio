@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from pydantic import BaseModel, ConfigDict
 
 from src.agents import register_harness_profiles
@@ -135,6 +136,9 @@ def create_app(container: Container | None = None) -> FastAPI:
         container.task_supervisor(),
         container.thread_lock(),
         _settings.app,
+    )
+    FastAPIInstrumentor.instrument_app(
+        app, excluded_urls="/health", exclude_spans=["receive", "send"]
     )
 
     return app
