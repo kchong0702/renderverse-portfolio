@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
 from src.app.routes import router
 from src.core.config import get_settings
@@ -61,5 +62,8 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(router, prefix=_settings.app.route_prefix)
+    FastAPIInstrumentor.instrument_app(
+        app, excluded_urls="/health", exclude_spans=["receive", "send"]
+    )
 
     return app

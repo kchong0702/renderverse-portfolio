@@ -3,6 +3,7 @@ from collections.abc import Mapping
 
 import httpx
 from document_schema import AnyDocument, DocumentKind, FileHash, Report, TemplateSpec
+from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 
 
@@ -27,6 +28,8 @@ class ArtifactServiceClient:
         artifact-service"""
         self._client = client
         """Client whose base_url ends in artifact-service's route prefix"""
+
+        HTTPXClientInstrumentor.instrument_client(client)
 
     async def list_templates(self, kind: DocumentKind) -> list[TemplateSpec]:
         """The templates a document of kind can be printed with"""

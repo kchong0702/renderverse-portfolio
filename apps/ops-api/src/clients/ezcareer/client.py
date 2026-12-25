@@ -7,6 +7,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 import httpx2
+from opentelemetry.instrumentation.httpx import HTTPX2ClientInstrumentor
 from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
 
 from src.clients.ezcareer.a2a import (
@@ -102,6 +103,7 @@ class EzcareerClient:
             timeout=settings.timeout_seconds,
             transport=transport,
         )
+        HTTPX2ClientInstrumentor.instrument_client(self._http)
         self.run_timeout_seconds = settings.run_timeout_seconds
         self._record_usage = record_usage
 

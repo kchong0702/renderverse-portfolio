@@ -19,6 +19,7 @@ dependencies = [
     "playwright>=1.64.1",
     "filetype>=1.2.0",
     "httpx2>=2.13.1",
+    "opentelemetry-instrumentation-fastapi>=0.66b0",
 ]
 
 [tool.uv.sources]

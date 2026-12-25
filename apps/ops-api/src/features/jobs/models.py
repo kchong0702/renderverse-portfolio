@@ -7,6 +7,7 @@ from pydantic import TypeAdapter
 from sqlalchemy import DateTime, Index, String, Text, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
+from src.core.tracing import current_traceparent
 from src.db.base import Base, EnumString, PydanticJson, utcnow
 from src.db.mixins import AuditMixin, IdMixin, UserScopedMixin
 from src.features.jobs.enums import JobStatus, RunStatus, RunTrigger
@@ -141,6 +142,11 @@ class JobRun(IdMixin, UserScopedMixin, AuditMixin, Base):
         DateTime(timezone=True), default=None
     )
     """When it was done or failed"""
+
+    traceparent: Mapped[str | None] = mapped_column(
+        String(55), default=current_traceparent
+    )
+    """The trace of the request that queued it; None when no request did"""
 
 
 __all__ = ["Job", "JobRun"]

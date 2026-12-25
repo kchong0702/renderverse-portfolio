@@ -24,6 +24,7 @@ def create_engine(settings: DatabaseSettings) -> AsyncEngine:
         max_overflow=0,
         pool_pre_ping=True,
         echo=settings.echo,
+        hide_parameters=True,
     )
 
     @event.listens_for(engine.sync_engine, "connect", insert=True)

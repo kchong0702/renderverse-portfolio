@@ -13,6 +13,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    HttpUrl,
     SecretStr,
     field_validator,
     model_validator,
@@ -582,6 +583,23 @@ class ObservabilitySettings(BaseModel):
     log_format: LogFormat = "json"
     """Logging format"""
 
+    tracing_enabled: bool = False
+    """Whether to export traces over OTLP
+
+    If enabled, otlp_endpoint must be supplied
+    """
+
+    otlp_endpoint: HttpUrl | None = None
+    """OTLP HTTP base endpoint, e.g. http://localhost:4318"""
+
+    @model_validator(mode="after")
+    def _tracing_requires_endpoint(self) -> ObservabilitySettings:
+        if self.tracing_enabled and self.otlp_endpoint is None:
+            raise ValueError(
+                "observability.tracing_enabled is True but otlp_endpoint is not set"
+            )
+        return self
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -631,7 +649,7 @@ class Settings(BaseSettings):
     """Leases, heartbeats and polling for ops-worker"""
 
     observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)
-    """Logging settings"""
+    """Logging and tracing settings"""
 
     portfolio: PortfolioSettings = Field(default_factory=PortfolioSettings)
     """The portfolio site"""
